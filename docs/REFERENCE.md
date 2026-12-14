@@ -461,7 +461,7 @@ The agy plugin holds five files and memhole's skills: `plugin.json`, `mcp_config
 agy loads it (a skill in `~/.gemini/config/skills`, a rule in `~/.gemini/config/rules` with agy's
 `trigger: always_on` frontmatter, a project's in `.agents/skills` and `.agents/rules`), and the saved list and
 the repeats rules file follow those folders; `hooks.json`, `hook.mjs`, which the hooks run, `statusline.mjs`,
-which prints the live indexing tick (`mem ✓ HH:MM`, `mem: indexing`, or `mem: index failed`) and is wired into
+which prints the live indexing tick (`mem ✓ HH:MM`, `mem: pending`, `mem: indexing`, or `mem: index failed`) and is wired into
 agy's `settings.json` with `stack_with_default: true` when no custom `statusLine` is already configured (and
 removed again by `memhole hooks remove antigravity`), `sidecars/pane/sidecar.json`,
 which starts `memhole pane` as a sidecar whose page agy shows in its side pane, and `skills/`, the same
@@ -823,7 +823,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.16.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.16.1 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -835,7 +835,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.16.0`; `:1.16` follows the newest 1.16.x); there is
+  release's `compose.yaml` names its own image tag (`:1.16.1`; `:1.16` follows the newest 1.16.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

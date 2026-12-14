@@ -1,4 +1,5 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
+import { memoryLabel } from './footer'
 import { registerPane } from './pane'
 import { checkRepeats, notePrompt } from './repeats-live'
 
@@ -62,7 +63,7 @@ function reason(ran: { stdout: string; stderr: string; exitCode: number | null }
 function refresh($: EngineInterface): Promise<unknown> {
   if (refreshing) return refreshing
   isStale = false
-  setLabel($, 'mem: indexing')
+  setLabel($, memoryLabel('indexing'))
   const sweep = $.session.id().then(chat => $.process.run(['node', `${$.plugin.root}/scripts/entry.mjs`, 'request-sweep', '--wait', '--timeout', '570', '--chat', chat], {
     cwd: $.plugin.root,
     timeoutMs: 600_000,
@@ -71,18 +72,18 @@ function refresh($: EngineInterface): Promise<unknown> {
       async ran => {
         if (ran.exitCode === STILL_RUNNING) return void $.clock.after(RETRY_MS, () => void refresh($))
         if (ran.exitCode === INSTALLING) {
-          setLabel($, 'mem: installing')
+          setLabel($, memoryLabel('installing'))
           return void $.clock.after(RETRY_MS, () => void refresh($))
         }
         const at = new Date(await $.clock.now()).toTimeString().slice(0, 5)
-        setLabel($, ran.exitCode === 0 ? `mem ✓ ${at}` : 'mem: index failed')
+        setLabel($, ran.exitCode === 0 ? memoryLabel('done', at) : memoryLabel('failed'))
         if (ran.exitCode === 0) void checkRepeats($)
         if (ran.exitCode === 0) {
           dropDue = ran.stdout.includes('"drop":true')
           if (dropDue) void dropCopies($)
         }
       },
-      () => setLabel($, 'mem: index failed'),
+      () => setLabel($, memoryLabel('failed')),
     )
     .finally(() => {
       refreshing = undefined

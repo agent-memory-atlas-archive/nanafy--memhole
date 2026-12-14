@@ -3,6 +3,10 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.16.1 (2026-12-14)
+
+- Claude Code, Codex and Antigravity share footer formatting. Antigravity now distinguishes a queued request from a running index worker. (#590)
+
 ## 1.16.0 (2026-12-14)
 
 - **Codex CLI footer.** The plugin now includes an optional status line with context and account limits on the left and live memory indexing status on the right. See the [setup instructions](https://github.com/nanafy/memhole/blob/master/docs/REFERENCE.md#codex-footer). (#589)

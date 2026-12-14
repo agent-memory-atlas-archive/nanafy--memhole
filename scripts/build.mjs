@@ -55,6 +55,11 @@ const result = await build({
   metafile: true,
 });
 
+await build({
+  entryPoints: ["agy-statusline", "terminal-footer"].map(name => join(root, "scripts", name + ".mjs")),
+  outdir, outExtension: { ".js": ".mjs" }, bundle: true, minify: true, platform: "node", format: "esm", target: "node22",
+});
+
 for (const entry of commands) {
   writeFileSync(entry, "#!/usr/bin/env node\n" + readFileSync(entry, "utf8"));
   chmodSync(entry, 0o755);

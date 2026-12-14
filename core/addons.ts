@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { getConfig } from "./config.ts";
@@ -187,76 +188,6 @@ try {
 process.stdout.write(JSON.stringify(out));
 `;
 
-const AGY_STATUSLINE = `${MARK} antigravity; memhole hooks remove antigravity deletes this folder.
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-
-process.stdout.on("error", () => {});
-
-${SWEEP_STATE_HELPERS}
-
-function workerAlive(p) {
-  const pid = Number(readTrim(p).match(/^(?:pid\\s+)?(\\d+)/)?.[1] ?? 0);
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); } catch (e) { if (e?.code !== "EPERM") return false; }
-  try { return Date.now() - statSync(p).mtimeMs < 5 * 60 * 1000; } catch { return false; }
-}
-
-const tokMs = (tok) => Number(String(tok || "").split(":")[0]) || 0;
-function hhmm(ms) {
-  const d = new Date(ms);
-  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-}
-
-async function readWidth() {
-  let w = parseInt(process.env.COLUMNS || "", 10) || 0;
-  if (!process.stdin.isTTY) {
-    const raw = await new Promise((resolve) => {
-      let buf = "", done = false;
-      const finish = () => { if (done) return; done = true; clearTimeout(t); process.stdin.destroy(); resolve(buf); };
-      const t = setTimeout(finish, 50);
-      process.stdin.setEncoding("utf8");
-      process.stdin.on("data", (c) => { buf += c; if (buf.length > 65536) finish(); });
-      process.stdin.on("end", finish);
-      process.stdin.on("error", finish);
-      process.stdin.resume();
-    });
-    try {
-      const n = Number(JSON.parse(raw)?.terminal_width);
-      if (Number.isFinite(n) && n > 0) w = Math.floor(n);
-    } catch {}
-  }
-  return Math.min(w, 500);
-}
-
-try {
-  const db = indexPath();
-  const req = lastLine(db + ".sweep-request");
-  const done = readTrim(db + ".sweep-done");
-  const failed = readTrim(db + ".sweep-failed").split(/\\s+/)[0] || "";
-  let line = "";
-  if (req || done) {
-    let doneAt = tokMs(done);
-    try { doneAt = statSync(db + ".sweep-done").mtimeMs; } catch {}
-    if (req && req === done) {
-      line = "\\x1b[38;5;114mmem \\u2713 " + hhmm(doneAt) + "\\x1b[0m";
-    } else if (failed && (req ? failed === req : tokMs(failed) > tokMs(done))) {
-      line = "\\x1b[38;5;203mmem: index failed\\x1b[0m";
-    } else if (req && (workerAlive(db + ".sweep-worker") || ((Date.now() - tokMs(req)) >= 0 && Date.now() - tokMs(req) < 120_000))) {
-      line = "\\x1b[38;5;221mmem: indexing\\x1b[0m";
-    } else if (done) {
-      line = "\\x1b[38;5;245mmem \\u2713 " + hhmm(doneAt) + "\\x1b[0m";
-    }
-  }
-  if (line) {
-    const w = await readWidth();
-    const vis = line.replace(/\\x1b\\[[0-9;]*m/g, "").length;
-    process.stdout.write((w > vis ? " ".repeat(w - vis) : "") + line + "\\n");
-  }
-} catch {}
-`;
-
 const USE_FIRST_TEXT = [
   "Before you answer a question or start a task, call the memory_search tool on its topic and read the hits. Skip this only for a greeting or a one-word reply.",
   "Memory holds every past session, so the answer may already be there. Search the web or the code after memory, never before.",
@@ -316,7 +247,9 @@ export const MemholePlugin = async () => ({
         Stop: [{ type: "command", command: "node ./hook.mjs stop", timeout: 15 }],
       } }, null, 2) + "\n",
       "hook.mjs": AGY_HOOK,
-      "statusline.mjs": AGY_STATUSLINE,
+      get "statusline.mjs"() {
+        return MARK + " antigravity\n" + readFileSync(new URL("../dist/agy-statusline.mjs", import.meta.url), "utf8");
+      },
       "sidecars/pane/sidecar.json": JSON.stringify({ command: "memhole", args: ["pane"], env: { MEMHOLE_SAVE_FOR: "antigravity" },
         restart_policy: "always", display_name: "memhole repeats", has_web_ui: true,
         description: "What you keep asking across chats, as drafts to save as a skill or a rule, and the skills and rules in use.",
@@ -349,15 +282,16 @@ const normPath = (p: string) => {
 };
 
 export function agyStatusLineCommand(file = join(ADDONS.antigravity.dir(), "statusline.mjs")): string {
-  return process.platform === "win32"
-    ? `node "${file.replace(/"/g, "")}"`
-    : `node '${file.replace(/'/g, "'\\''")}'`;
+  if (/^[a-zA-Z0-9_./:\\-]+$/.test(file)) return "node " + file.replaceAll("\\", "/");
+  const url = pathToFileURL(file).href.replace(/[!'()*&;$]/g, c => "%" + c.charCodeAt(0).toString(16));
+  return "node --import=" + url + " -e 0";
 }
 
 function ownsAgyStatusLine(entry: unknown, file: string): boolean {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
   const cmd = (entry as { command?: unknown }).command;
   if (typeof cmd !== "string") return false;
+  if (cmd === agyStatusLineCommand(file)) return true;
   const m = cmd.trim().match(/^node\s+(.+)$/i);
   if (!m) return false;
   let target = m[1].trim();

@@ -151,7 +151,7 @@ ok(slEmpty.status === 0 && slEmpty.stdout === "", `statusline prints nothing bef
 const t0 = Date.now() - 10_000, t1 = Date.now() - 5_000, t2 = Date.now(), tok0 = `${t0}:old`, tok1 = `${t1}:fail`, tok2 = `${t2}:ok`;
 writeFileSync(slDb + ".sweep-request", `${tok0}\n${tok1}\n`);
 writeFileSync(slDb + ".sweep-done", tok0);
-ok(stripAnsi(runSl({ MEMHOLE_DB: slDb }).stdout) === "mem: indexing", "pending sweep shows mem: indexing");
+ok(stripAnsi(runSl({ MEMHOLE_DB: slDb }).stdout) === "mem: pending", "a queued request has no live worker yet");
 writeFileSync(slDb + ".sweep-failed", `${tok1} 1`);
 ok(stripAnsi(runSl({ MEMHOLE_DB: slDb }).stdout) === "mem: index failed", "failed sweep shows mem: index failed");
 appendFileSync(slDb + ".sweep-request", `${tok2}\n`);
@@ -193,6 +193,8 @@ const spacedFile = join(work, "dir with spaces", "statusline.mjs");
 mkdirSync(dirname(spacedFile), { recursive: true });
 addAddon("antigravity"); writeFileSync(spacedFile, readFileSync(slScript, "utf8"));
 const spacedCmd = agyStatusLineCommand(spacedFile);
+const direct = spawnSync(process.execPath, spacedCmd.split(" ").slice(1), { encoding: "utf8", env: { ...process.env, MEMHOLE_DB: slDb } });
+ok(direct.status === 0 && stripAnsi(direct.stdout) === stripAnsi(runSl({ MEMHOLE_DB: slDb }).stdout), "Agy can launch the tick without shell quoting");
 const shellRun = process.platform === "win32"
   ? spawnSync("cmd.exe", ["/c", spacedCmd], { encoding: "utf8", windowsVerbatimArguments: true, env: { ...process.env, MEMHOLE_DB: slDb } })
   : spawnSync("sh", ["-c", spacedCmd], { encoding: "utf8", env: { ...process.env, MEMHOLE_DB: slDb } });
@@ -213,6 +215,7 @@ const runWaitStop = (ms: string) => {
 const fast = runWaitStop("3000");
 ok(fast.r.status === 0 && fast.r.stdout === "{}" && fast.ms >= 200 && fast.ms < 2500 && /^mem ✓ \d\d:\d\d$/.test(fast.sl), `stop hook waits for fast sweep (${fast.ms}ms, ${fast.sl})`);
 writeFileSync(fastScript, `import { appendFileSync } from "node:fs";\nappendFileSync(process.env.MEMHOLE_DB + ".sweep-request", Date.now() + ":slow\\n");\n`);
+writeFileSync(waitDb + ".sweep-worker", String(process.pid));
 const slow = runWaitStop("500");
 ok(slow.r.status === 0 && slow.r.stdout === "{}" && slow.ms >= 400 && slow.ms < 2500 && slow.sl === "mem: indexing", `stop hook exits at cap on slow sweep (${slow.ms}ms, ${slow.sl})`);
 removeAddon("antigravity");
