@@ -8,7 +8,7 @@ import { SyncClient, tokenFile } from "../integrations/sync/client.ts";
 import type { PutRecord } from "../integrations/sync/wire.ts";
 
 const repo = join(import.meta.dirname, "..");
-const SERVER = "https://localhost";
+const SERVER = "https://localhost:18443";
 const PROJECT = "memhole-smoke";
 const STEP = 180_000;
 
@@ -78,6 +78,13 @@ async function main() {
   const work = mkdtempSync(join(tmpdir(), "ms-docker-"));
   const deploy = join(work, "deploy");
   cpSync(join(repo, "deploy"), deploy, { recursive: true });
+  const composeFile = join(deploy, "compose.yaml");
+  const compose = readFileSync(composeFile, "utf8");
+  const patched = compose.replace('"80:80"', '"18080:80"').replace('"443:443"', '"18443:443"');
+  if (patched === compose || !patched.includes('"18080:80"') || !patched.includes('"18443:443"')) {
+    throw new Error("deploy/compose.yaml did not declare ports 80:80 and 443:443");
+  }
+  writeFileSync(composeFile, patched);
   writeFileSync(join(deploy, ".env"), "DOMAIN=localhost\n");
   mkdirSync(join(deploy, "backups"));
   execFileSync("sudo", ["-n", "chown", "1000:1000", join(deploy, "backups")], { timeout: STEP });
