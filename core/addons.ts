@@ -2,27 +2,99 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFi
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { getConfig } from "./config.ts";
+import { renameRetrying } from "./rename.mjs";
 
 const MARK = "// Written by memhole hooks add";
 
 const RUN = `function index() {
+  let ok = true;
   try {
     if (process.platform === "win32") {
-      spawnSync('start "" /b memhole index', { shell: true, stdio: "ignore", windowsHide: true, timeout: 5000 });
+      const r = spawnSync('start "" /b memhole index', { shell: true, stdio: "ignore", windowsHide: true, timeout: 5000 });
+      ok = !r.error && r.status === 0;
     } else {
-      spawn("memhole", ["index"], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+      const c = spawn("memhole", ["index"], { detached: true, stdio: "ignore" });
+      c.on("error", () => { ok = false; });
+      c.unref();
+    }
+  } catch { ok = false; }
+  return () => ok;
+}`;
+
+const SWEEP_STATE_HELPERS = `const envVal = (name, old) => process.env[name] || process.env[old] || "";
+const homePath = (p) => (p === "~" || /^~[\\\\/]/.test(p) ? join(homedir(), p.slice(1)) : p);
+
+function indexPath() {
+  const explicit = envVal("MEMHOLE_DB", "MEMORY_DB");
+  if (explicit) return explicit;
+  const envHome = envVal("MEMHOLE_HOME", "MEMORY_SEARCH_HOME");
+  const before = join(homedir(), ".memory-search");
+  const home = envHome || (existsSync(before) ? before : join(homedir(), ".memhole"));
+  const cfgPath = envVal("MEMHOLE_CONFIG", "MEMORY_SEARCH_CONFIG") || join(home, "config.json");
+  try {
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    if (cfg && typeof cfg === "object" && !Array.isArray(cfg) && typeof cfg.dbPath === "string" && cfg.dbPath) {
+      return homePath(cfg.dbPath);
     }
   } catch {}
+  return join(home, "memory.db");
+}
+
+function readTrim(p) {
+  try { return readFileSync(p, "utf8").trim(); } catch { return ""; }
+}
+
+function lastLine(p) {
+  let fd;
+  try {
+    fd = openSync(p, "r");
+    const size = fstatSync(fd).size;
+    if (!size) return "";
+    const n = Math.min(size, 512);
+    const buf = Buffer.alloc(n);
+    readSync(fd, buf, 0, n, size - n);
+    return buf.toString("utf8").trim().split(/\\r?\\n/).at(-1) || "";
+  } catch { return ""; } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch {}
+  }
 }`;
 
 const AGY_HOOK = `${MARK} antigravity; memhole hooks remove antigravity deletes this folder.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 ${RUN}
+
+${SWEEP_STATE_HELPERS}
+
+// agy redraws statusLine on state transitions (working -> idle), not on an idle timer. Waiting briefly lets fast
+// sweeps write .sweep-done before Stop returns, staying well under hooks.json's 10s Stop timeout.
+async function waitBrief(db, prevReq, startedAt, launched) {
+  const raw = (process.env.MEMHOLE_STOP_WAIT_MS ?? "").trim();
+  const parsed = raw ? Number(raw) : 8000;
+  const maxMs = Number.isFinite(parsed) ? Math.min(Math.max(0, parsed), 10000) : 8000;
+  if (!(maxMs > 0) || !existsSync(db) || !launched()) return;
+  const deadline = startedAt + maxMs;
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  let seenNew = false;
+  while (Date.now() < deadline && launched()) {
+    const req = lastLine(db + ".sweep-request");
+    if (req && req !== prevReq) seenNew = true;
+    if (seenNew) {
+      const done = readTrim(db + ".sweep-done");
+      const failed = readTrim(db + ".sweep-failed").split(/\\s+/)[0] || "";
+      if (done === req || failed === req) return;
+    } else if (Date.now() - startedAt >= 1200) {
+      return;
+    }
+    const left = deadline - Date.now();
+    if (left <= 0) return;
+    await delay(Math.min(150, left));
+  }
+}
 
 // What a memhole command printed, or "" when its first line is not its own name, as an older memhole's search is.
 function said(command, input, timeout) {
@@ -105,10 +177,84 @@ try {
     }
   } else if (process.argv[2] === "stop") {
     try { turn(chatOf(JSON.parse(input || "{}")), false); } catch {}
-    index();
+    const db = indexPath();
+    const prevReq = lastLine(db + ".sweep-request");
+    const startedAt = Date.now();
+    const launched = index();
+    await waitBrief(db, prevReq, startedAt, launched);
   }
 } catch {}
 process.stdout.write(JSON.stringify(out));
+`;
+
+const AGY_STATUSLINE = `${MARK} antigravity; memhole hooks remove antigravity deletes this folder.
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+process.stdout.on("error", () => {});
+
+${SWEEP_STATE_HELPERS}
+
+function workerAlive(p) {
+  const pid = Number(readTrim(p).match(/^(?:pid\\s+)?(\\d+)/)?.[1] ?? 0);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); } catch (e) { if (e?.code !== "EPERM") return false; }
+  try { return Date.now() - statSync(p).mtimeMs < 5 * 60 * 1000; } catch { return false; }
+}
+
+const tokMs = (tok) => Number(String(tok || "").split(":")[0]) || 0;
+function hhmm(ms) {
+  const d = new Date(ms);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+async function readWidth() {
+  let w = parseInt(process.env.COLUMNS || "", 10) || 0;
+  if (!process.stdin.isTTY) {
+    const raw = await new Promise((resolve) => {
+      let buf = "", done = false;
+      const finish = () => { if (done) return; done = true; clearTimeout(t); process.stdin.destroy(); resolve(buf); };
+      const t = setTimeout(finish, 50);
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (c) => { buf += c; if (buf.length > 65536) finish(); });
+      process.stdin.on("end", finish);
+      process.stdin.on("error", finish);
+      process.stdin.resume();
+    });
+    try {
+      const n = Number(JSON.parse(raw)?.terminal_width);
+      if (Number.isFinite(n) && n > 0) w = Math.floor(n);
+    } catch {}
+  }
+  return Math.min(w, 500);
+}
+
+try {
+  const db = indexPath();
+  const req = lastLine(db + ".sweep-request");
+  const done = readTrim(db + ".sweep-done");
+  const failed = readTrim(db + ".sweep-failed").split(/\\s+/)[0] || "";
+  let line = "";
+  if (req || done) {
+    let doneAt = tokMs(done);
+    try { doneAt = statSync(db + ".sweep-done").mtimeMs; } catch {}
+    if (req && req === done) {
+      line = "\\x1b[38;5;114mmem \\u2713 " + hhmm(doneAt) + "\\x1b[0m";
+    } else if (failed && (req ? failed === req : tokMs(failed) > tokMs(done))) {
+      line = "\\x1b[38;5;203mmem: index failed\\x1b[0m";
+    } else if (req && (workerAlive(db + ".sweep-worker") || ((Date.now() - tokMs(req)) >= 0 && Date.now() - tokMs(req) < 120_000))) {
+      line = "\\x1b[38;5;221mmem: indexing\\x1b[0m";
+    } else if (done) {
+      line = "\\x1b[38;5;245mmem \\u2713 " + hhmm(doneAt) + "\\x1b[0m";
+    }
+  }
+  if (line) {
+    const w = await readWidth();
+    const vis = line.replace(/\\x1b\\[[0-9;]*m/g, "").length;
+    process.stdout.write((w > vis ? " ".repeat(w - vis) : "") + line + "\\n");
+  }
+} catch {}
 `;
 
 const USE_FIRST_TEXT = [
@@ -167,9 +313,10 @@ export const MemholePlugin = async () => ({
       "hooks.json": JSON.stringify({ memhole: {
         SessionStart: [{ type: "command", command: "node ./hook.mjs start", timeout: 20 }],
         PreInvocation: [{ type: "command", command: "node ./hook.mjs turn", timeout: 90 }],
-        Stop: [{ type: "command", command: "node ./hook.mjs stop", timeout: 10 }],
+        Stop: [{ type: "command", command: "node ./hook.mjs stop", timeout: 15 }],
       } }, null, 2) + "\n",
       "hook.mjs": AGY_HOOK,
+      "statusline.mjs": AGY_STATUSLINE,
       "sidecars/pane/sidecar.json": JSON.stringify({ command: "memhole", args: ["pane"], env: { MEMHOLE_SAVE_FOR: "antigravity" },
         restart_policy: "always", display_name: "memhole repeats", has_web_ui: true,
         description: "What you keep asking across chats, as drafts to save as a skill or a rule, and the skills and rules in use.",
@@ -194,6 +341,91 @@ export function addonState(agent: AddonAgent): "on" | "off" | "other" {
   return readFileSync(file, "utf8").startsWith(MARK) ? "on" : "other";
 }
 
+export type AgyStatusLineResult = "wired" | "updated" | "custom" | "invalid-json" | "unwritable" | "removed" | "none";
+
+const normPath = (p: string) => {
+  const s = p.replace(/\\/g, "/");
+  return process.platform === "win32" ? s.toLowerCase() : s;
+};
+
+export function agyStatusLineCommand(file = join(ADDONS.antigravity.dir(), "statusline.mjs")): string {
+  return process.platform === "win32"
+    ? `node "${file.replace(/"/g, "")}"`
+    : `node '${file.replace(/'/g, "'\\''")}'`;
+}
+
+function ownsAgyStatusLine(entry: unknown, file: string): boolean {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const cmd = (entry as { command?: unknown }).command;
+  if (typeof cmd !== "string") return false;
+  const m = cmd.trim().match(/^node\s+(.+)$/i);
+  if (!m) return false;
+  let target = m[1].trim();
+  if ((target.startsWith('"') && target.endsWith('"')) || (target.startsWith("'") && target.endsWith("'"))) {
+    target = target.slice(1, -1).replace(/'\\''/g, "'");
+  }
+  return normPath(target) === normPath(file);
+}
+
+function writeSettingsAtomic(path: string, data: Record<string, unknown>): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n");
+    renameRetrying(tmp, path);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
+}
+
+let lastAgyStatus: AgyStatusLineResult = "none";
+export const lastAgyStatusLineResult = (): AgyStatusLineResult => lastAgyStatus;
+
+function wireAgyStatusLine(): AgyStatusLineResult {
+  const settingsPath = join(getConfig().antigravityHome, "settings.json");
+  const file = join(ADDONS.antigravity.dir(), "statusline.mjs");
+  const command = agyStatusLineCommand(file);
+  let settings: Record<string, unknown> = {};
+  if (existsSync(settingsPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(settingsPath, "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "invalid-json";
+      settings = parsed as Record<string, unknown>;
+    } catch {
+      return "invalid-json";
+    }
+  }
+  const existing = settings.statusLine;
+  if (existing === undefined) {
+    settings.statusLine = { type: "command", command, enabled: true, stack_with_default: true };
+    try { writeSettingsAtomic(settingsPath, settings); return "wired"; } catch { return "unwritable"; }
+  }
+  if (ownsAgyStatusLine(existing, file)) {
+    settings.statusLine = { ...(existing as Record<string, unknown>), type: "command", command };
+    try { writeSettingsAtomic(settingsPath, settings); return "updated"; } catch { return "unwritable"; }
+  }
+  return "custom";
+}
+
+function unwireAgyStatusLine(): AgyStatusLineResult {
+  const settingsPath = join(getConfig().antigravityHome, "settings.json");
+  if (!existsSync(settingsPath)) return "none";
+  const file = join(ADDONS.antigravity.dir(), "statusline.mjs");
+  let settings: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(readFileSync(settingsPath, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "invalid-json";
+    settings = parsed as Record<string, unknown>;
+  } catch {
+    return "invalid-json";
+  }
+  if (settings.statusLine === undefined) return "none";
+  if (!ownsAgyStatusLine(settings.statusLine, file)) return "custom";
+  delete settings.statusLine;
+  try { writeSettingsAtomic(settingsPath, settings); return "removed"; } catch { return "unwritable"; }
+}
+
 export function addAddon(agent: AddonAgent): string {
   const file = addonPath(agent);
   if (addonState(agent) === "other") throw new Error(`${file} is a file memhole did not write; move it, then run memhole hooks add ${agent} again`);
@@ -203,18 +435,28 @@ export function addAddon(agent: AddonAgent): string {
     writeFileSync(join(ADDONS[agent].dir(), name), text);
   }
   if (ADDONS[agent].skills && existsSync(SKILLS)) cpSync(SKILLS, join(ADDONS[agent].dir(), "skills"), { recursive: true, force: true });
+  if (agent === "antigravity") lastAgyStatus = wireAgyStatusLine();
   return file;
 }
 
 export function removeAddon(agent: AddonAgent): boolean {
   const state = addonState(agent);
   if (state === "other") throw new Error(`${addonPath(agent)} is a file memhole did not write, so it stays`);
-  if (state === "off") return false;
+  if (state === "off") {
+    if (agent === "antigravity") {
+      lastAgyStatus = unwireAgyStatusLine();
+      return lastAgyStatus === "removed";
+    }
+    return false;
+  }
   for (const name of Object.keys(ADDONS[agent].files)) rmSync(join(ADDONS[agent].dir(), name), { force: true });
   for (const name of Object.keys(ADDONS[agent].files)) {
     for (let dir = dirname(name); dir !== "."; dir = dirname(dir)) { try { rmdirSync(join(ADDONS[agent].dir(), dir)); } catch { break; } }
   }
   if (ADDONS[agent].skills) rmSync(join(ADDONS[agent].dir(), "skills"), { recursive: true, force: true });
-  if (agent === "antigravity") { try { rmdirSync(ADDONS[agent].dir()); } catch {} }
+  if (agent === "antigravity") {
+    try { rmdirSync(ADDONS[agent].dir()); } catch {}
+    lastAgyStatus = unwireAgyStatusLine();
+  }
   return true;
 }

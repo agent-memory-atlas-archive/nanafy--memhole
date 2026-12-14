@@ -128,7 +128,7 @@ Reading an agent's saved chats and adding features inside that agent are separat
 | Repeats tools and saved files through the CLI | Yes | Yes | Yes | Yes | Yes |
 | Repeats inbox | Pane with automatic drafting on 2.1.287+ | On-demand drafting and review in chat, reminders with trusted hooks | Side pane; new repeats are sorted by the repeats skill | Shared MCP tools | Shared MCP tools |
 | Search pane and saved-files pane | 2.1.287+ | Results in chat | Saved files in the side pane; results in chat | Results through tools | Results through tools |
-| Memory-usage indication | 2.1.287+ footer | Trusted Stop hook | No | No | No |
+| Memory-usage indication | 2.1.287+ footer | Trusted Stop hook | Status line tick (`mem ✓ HH:MM` / `mem: indexing`); no per-reply search count | No | No |
 | Removes a turn from its original chat file | Yes | Index-only deletion | Whole chats, with their traces in agy's own files | Index-only deletion, with sync on | No reader |
 
 **What has been tested:** Claude Code has plugin/mod tests and daily use. See [Codex status](#codex-status)
@@ -433,11 +433,14 @@ window on Windows and outlives an agent that exits after one reply, such as `pi 
 `memhole hooks add` replaces its own older copy, and refuses to replace or delete a file of yours at the
 same path. Claude Code and Codex need none: the plugin's hooks do this for them.
 
-The agy plugin holds four files and memhole's skills: `plugin.json`, `mcp_config.json`, which starts
+The agy plugin holds five files and memhole's skills: `plugin.json`, `mcp_config.json`, which starts
 `memhole mcp` as agy's tool server with `MEMHOLE_SAVE_FOR=antigravity`, so a repeat saved there lands where
 agy loads it (a skill in `~/.gemini/config/skills`, a rule in `~/.gemini/config/rules` with agy's
 `trigger: always_on` frontmatter, a project's in `.agents/skills` and `.agents/rules`), and the saved list and
-the repeats rules file follow those folders; `hooks.json`, `hook.mjs`, which the hooks run, `sidecars/pane/sidecar.json`,
+the repeats rules file follow those folders; `hooks.json`, `hook.mjs`, which the hooks run, `statusline.mjs`,
+which prints the live indexing tick (`mem ✓ HH:MM`, `mem: indexing`, or `mem: index failed`) and is wired into
+agy's `settings.json` with `stack_with_default: true` when no custom `statusLine` is already configured (and
+removed again by `memhole hooks remove antigravity`), `sidecars/pane/sidecar.json`,
 which starts `memhole pane` as a sidecar whose page agy shows in its side pane, and `skills/`, the same
 five skills the Claude Code plugin has, which agy names without the `memhole:` prefix. The pane is the repeats inbox
 of Claude Code's `/memhole repeats` (Drafts, Unsure, In use, Stash, with Save, View, No, Undo, Open, Edit, Off and
@@ -787,7 +790,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.13.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.14.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -799,7 +802,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.13.0`; `:1.13` follows the newest 1.13.x); there is
+  release's `compose.yaml` names its own image tag (`:1.14.0`; `:1.14` follows the newest 1.14.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

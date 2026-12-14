@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, cpSync, existsSync, readdirSync } from "node:fs";
-import { join, posix, relative } from "node:path";
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, cpSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { join, posix } from "node:path";
 import { tmpdir } from "node:os";
 import { build } from "esbuild";
 import { readerFingerprints, readerKey } from "../core/ingest.ts";
 import { READERS } from "../core/harnesses.ts";
-import { fingerprintOf, fingerprintsAt, inputsOf, readerModules } from "../core/reader-fingerprint.mjs";
+import { fingerprintOf, fingerprintsAt, inputsOf, readerModules, stripJsComments } from "../core/reader-fingerprint.mjs";
+import { kindOf, stripComments } from "../scripts/strip-comments.mjs";
 
 let failed = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "ok  " : "FAIL"}  ${msg}`); if (!cond) failed++; };
@@ -61,7 +62,7 @@ writeFileSync(join(root, "package.json"), JSON.stringify({ version: "1.0.0" }));
 const at = () => fingerprintsAt(root);
 const before = at();
 const moved = (after) => Object.keys(before).filter((id) => before[id] !== after[id]).sort().join(",");
-const edit = (rel) => writeFileSync(join(root, rel), readFileSync(join(root, rel), "utf8") + "\n// a change\n");
+const edit = (rel) => writeFileSync(join(root, rel), readFileSync(join(root, rel), "utf8") + "\nvoid 0;\n");
 
 writeFileSync(join(root, "package.json"), JSON.stringify({ version: "2.0.0" }));
 ok(moved(at()) === "", "a version bump alone moves no fingerprint");
@@ -109,6 +110,69 @@ const copyWith = (eol) => {
   return dir;
 };
 ok(fingerprintOf(copyWith("\r\n"), modules.notes) === fingerprintOf(copyWith("\n"), modules.notes), "line endings do not move a fingerprint");
+
+const fpFor = (code) => {
+  const dir = mkdtempSync(join(tmpdir(), "rk-strip-"));
+  try {
+    mkdirSync(join(dir, "core", "readers"), { recursive: true });
+    writeFileSync(join(dir, "core", "readers", "sample.ts"), code);
+    return fingerprintOf(dir, "core/readers/sample.ts");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+const baseCode = [
+  'export const url = "http://example.com";',
+  'export const tpl = `// keep ${url} /* keep */`;',
+  'export const re = /\\/\\/|[a/b]/g;',
+  'export const ratio = (a: number, b: number) => a / b;',
+].join("\n");
+const commentedCode = [
+  "// leading banner",
+  "",
+  "/** JSDoc comment",
+  " * @param {string} x ignored in hash",
+  " */",
+  'export const url = "http://example.com"; // trailing note',
+  "",
+  'export const tpl = `// keep ${/* inline */ url} /* keep */`;',
+  'export const re = /\\/\\/|[a/b]/g; /* regex comment */',
+  "",
+  "export const ratio = (a: number, b: number) => a /* div */ / b; // after div",
+  "",
+].join("\n");
+
+ok(fpFor(baseCode) === fpFor(commentedCode), "adding //, /* */, JSDoc comments and blank lines moves no fingerprint");
+ok(fpFor(baseCode) !== fpFor(baseCode.replace("http://example.com", "http://changed.com")), "editing a // URL inside a string literal moves the fingerprint");
+ok(fpFor(baseCode) !== fpFor(baseCode.replace("// keep", "// edit")), "editing // text inside a template literal moves the fingerprint");
+ok(fpFor(baseCode) !== fpFor(baseCode.replace("/\\/\\/|[a/b]/g", "/\\/\\*|[a/b]/g")), "editing a regex literal containing // moves the fingerprint");
+ok(stripJsComments('const x = a / b; // gone\nif (c) /\\/\\//.test(s); // also gone') === 'const x = a / b;\nif (c) /\\/\\//.test(s);',
+  "division before // strips the trailing comment while regex after if (...) stays intact");
+
+const strippedTree = mkdtempSync(join(tmpdir(), "rk-public-"));
+try {
+  const allInputs = new Set();
+  for (const mod of Object.values(modules)) for (const rel of inputsOf(".", mod)) allInputs.add(rel);
+  for (const rel of allInputs) {
+    const dest = join(strippedTree, rel);
+    mkdirSync(join(strippedTree, posix.dirname(rel)), { recursive: true });
+    const raw = readFileSync(rel, "utf8");
+    const kind = kindOf(rel);
+    writeFileSync(dest, kind === null ? raw : stripComments(raw, kind));
+  }
+  const unpdfPkg = join("node_modules", "unpdf", "package.json");
+  if (existsSync(unpdfPkg)) {
+    mkdirSync(join(strippedTree, "node_modules", "unpdf"), { recursive: true });
+    cpSync(unpdfPkg, join(strippedTree, unpdfPkg));
+  }
+  const pub = fingerprintsAt(strippedTree);
+  for (const r of READERS) {
+    ok(pub[r.id] === here[r.id], `private and comment-stripped public copy share ${r.id}'s fingerprint (${here[r.id]})`);
+  }
+} finally {
+  rmSync(strippedTree, { recursive: true, force: true });
+}
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL GREEN");
 process.exit(failed ? 1 : 0);

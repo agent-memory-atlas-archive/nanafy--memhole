@@ -3,6 +3,11 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.14.0 (2026-12-14)
+
+- **Antigravity CLI (agy) now shows a live indexing status tick.** `memhole hooks add antigravity` installs a right-aligned status line (`mem ✓ HH:MM`, `mem: indexing`, or `mem: index failed`) stacked below agy's default bar without touching any custom status line you already have, and waits briefly at turn end so fast sweeps flip straight to `mem ✓ HH:MM`. (#582)
+- **No more full re-scans when running both the npm CLI and the Claude Code or Codex plugin on the same machine.** Reader fingerprints now ignore code comments, so the public package and the plugin bundles share the same file skip-stamps. (#581)
+
 ## 1.13.0 (2026-12-14)
 
 - Whole-message search now checks user messages that matched by meaning even when they missed the top 32. It uses the same local search and the same 20 KiB reply limit. (#578)

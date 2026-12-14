@@ -464,19 +464,34 @@ async function runPane(cli: Extract<Cli, { cmd: "pane" }>): Promise<number> {
 }
 
 async function runHooks(cli: Extract<Cli, { cmd: "hooks" }>): Promise<number> {
-  const { ADDONS, addAddon, addonPath, addonState, removeAddon } = await import("./addons.ts");
+  const { ADDONS, addAddon, addonPath, addonState, agyStatusLineCommand, lastAgyStatusLineResult, removeAddon } = await import("./addons.ts");
   const restart = (agent: AddonAgent) => (agent === "pi" ? "Restart pi, or run /reload in it" : agent === "opencode" ? "Restart opencode" : "Start a new agy chat");
   if (cli.verb === "add") {
     const file = addAddon(cli.agent as AddonAgent);
-    await emit(cli.json ? JSON.stringify({ agent: cli.agent, file, state: "on" })
-      : `${cli.agent} now indexes and syncs after every reply. ${restart(cli.agent as AddonAgent)} to load it.\n${file}`);
+    const statusLine = cli.agent === "antigravity" ? lastAgyStatusLineResult() : undefined;
+    const cmd = cli.agent === "antigravity" ? agyStatusLineCommand() : "";
+    const statusNote = statusLine === "wired" || statusLine === "updated"
+      ? "\nStatus line: enabled in agy settings.json (stacked below the default bar)."
+      : statusLine === "custom"
+        ? `\nStatus line: left your custom statusLine untouched. Run \`${cmd}\` from your script to add memhole's tick.`
+        : statusLine === "invalid-json"
+          ? `\nStatus line: skipped because agy settings.json is not valid JSON. Fix it or run /statusline ${cmd}.`
+          : statusLine === "unwritable"
+            ? `\nStatus line: could not write agy settings.json. Run /statusline ${cmd} inside agy to enable it.`
+            : "";
+    await emit(cli.json ? JSON.stringify({ agent: cli.agent, file, state: "on", ...(statusLine ? { statusLine } : {}) })
+      : `${cli.agent} now indexes and syncs after every reply. ${restart(cli.agent as AddonAgent)} to load it.\n${file}${statusNote}`);
     return 0;
   }
   if (cli.verb === "remove") {
     const removed = removeAddon(cli.agent as AddonAgent);
     const file = addonPath(cli.agent as AddonAgent);
-    await emit(cli.json ? JSON.stringify({ agent: cli.agent, file, state: "off", removed })
-      : removed ? `Removed ${file}. ${restart(cli.agent as AddonAgent)} to unload it.` : `${cli.agent} has no memhole add-on at ${file}`);
+    const statusLine = cli.agent === "antigravity" ? lastAgyStatusLineResult() : undefined;
+    const statusWarn = statusLine === "invalid-json" || statusLine === "unwritable"
+      ? "\nStatus line: could not update agy settings.json. Run /statusline delete inside agy to clear it."
+      : "";
+    await emit(cli.json ? JSON.stringify({ agent: cli.agent, file, state: "off", removed, ...(statusLine ? { statusLine } : {}) })
+      : removed ? `Removed ${file}. ${restart(cli.agent as AddonAgent)} to unload it.${statusWarn}` : `${cli.agent} has no memhole add-on at ${file}${statusWarn}`);
     return 0;
   }
   const rows = (Object.keys(ADDONS) as AddonAgent[]).map((agent) => ({ agent, state: addonState(agent), file: addonPath(agent) }));
