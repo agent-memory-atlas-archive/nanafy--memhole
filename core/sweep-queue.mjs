@@ -21,6 +21,16 @@ const alive=pid=>{if(!Number.isSafeInteger(pid)||pid<=0)return false;try{process
 const pidAt=path=>Number(read(path).match(/^(?:pid\s+)?(\d+)/)?.[1]??0);
 const WORKER_LIFE=5*60*1000;
 const workerAlive=path=>{if(!alive(pidAt(path)))return false;try{return Date.now()-statSync(path).mtimeMs<WORKER_LIFE}catch{return false}};
+export function sweepStatus(paths=sweepPaths()){
+ const request=lastRequest(paths.request);
+ const done=read(paths.done);
+ if(request && request!==done){
+  if(read(paths.failed).split(' ')[0]===request)return {state:'failed'};
+  return {state:workerAlive(paths.worker)?'indexing':'pending'};
+ }
+ if(!done)return null;
+ try{return {state:'done',at:statSync(paths.done).mtime}}catch{return null}
+}
 export const sweepPending=(paths=sweepPaths())=>!!lastRequest(paths.request)&&lastRequest(paths.request)!==read(paths.done);
 
 export function requestSweep(paths=sweepPaths(),launch=()=>startDetached('sweep-queue')){

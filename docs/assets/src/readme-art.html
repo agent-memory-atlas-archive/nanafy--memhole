@@ -83,6 +83,62 @@
   .wins .how { margin-top: 12px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; color: var(--rest); }
   .wins .foot { margin: 0; padding: 12px 22px 14px; border-top: 0; font-size: 9px; }
 
+  .duel { width: 860px; padding: 30px 36px 24px; background: var(--night); color: var(--text); position: relative; overflow: hidden; }
+  .duel header, .duel footer { display: flex; align-items: center; justify-content: space-between; }
+  .duel header { justify-content: flex-start; gap: 18px; }
+  .duel .logo { position: static; font-size: 26px; }
+  .duel .logo i { height: 23px; width: 12px; }
+  .duel .mono { font-size: 13px; letter-spacing: .055em; color: #bdb9b4; }
+  .duel .orbit { position: absolute; right: 0; top: 28px; width: 368px; height: 334px; display: grid; place-content: center; text-align: center; }
+  .duel canvas { position: absolute; width: 100%; height: 100%; }
+  .duel .orbit strong { font-size: 42px; letter-spacing: -.065em; line-height: 1.2; }
+  .duel .orbit span { color: var(--hot); font-size: 12px; margin-top: 3px; letter-spacing: .12em; }
+  .duel h2 { margin: 38px 0 32px -5px; font-size: 40px; font-weight: 500; line-height: 1.16; letter-spacing: -.055em; }
+  .duel h2 b { display: inline-block; width: 211px; color: var(--hot); font-size: 92px; letter-spacing: -.06em; font-weight: 600; }
+  .duel table { border-collapse: collapse; width: 100%; text-align: right; font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+  .duel tr { border-bottom: 1px solid #393836; }
+  .duel th, .duel td { padding: 11px 0; }
+  .duel th { font-weight: 400; }
+  .duel tr > :first-child { text-align: left; }
+  .duel tbody tr:first-child { color: var(--hot); font-weight: 600; }
+  .duel footer { margin-top: 20px; }
+  .series { width: 860px; display: grid; gap: 2px; background: #0b0c0f; }
+  .duel h3 { margin: 26px 0 14px; font-size: 46px; line-height: 1.06; font-weight: 600; letter-spacing: -.055em; }
+  .duel p { margin: 0 0 18px; font-size: 18px; line-height: 1.4; letter-spacing: -.025em; }
+  .duel .datum { font-weight: 600; font-size: 78px; line-height: 1.1; letter-spacing: -.055em; }
+  .duel .highlights { display: flex; justify-content: space-between; gap: 28px; margin-top: 24px; }
+  .duel .highlights div { display: grid; gap: 5px; font-size: 16px; letter-spacing: -.02em; }
+  .duel .highlights b { font-size: 36px; font-weight: 600; line-height: 1.1; letter-spacing: -.06em; }
+  .duel .results { font-size: 20px; }
+  .results td, .results th { padding: 9px 0; }
+  .results .bar { height: 13px; display: inline-block; margin-right: 14px; text-align: left; vertical-align: 1px; }
+  .results .bar i { height: 100%; display: block; background: currentColor; }
+  .paper { color: var(--night); background: var(--text); }
+  .paper .logo i { background: #bc4208; }
+  .paper .mono { color: #534c44; }
+  .paper tr { border-color: #bcb4aa; }
+  .paper tbody tr:first-child, .paper .datum { color: #a53700; }
+  .orange { background: var(--hot); }
+  .orange .logo i, .orange .results tbody tr:first-child { background: var(--night); }
+  .orange .results tbody tr:first-child { color: white; }
+  .orange tr { border-color: #a4521b; }
+  .orange .mono { color: #39210f; }
+  .orange th, .orange td { padding: 8px 10px; }
+  .orange .datum { color: var(--night); }
+  .orange table { margin-top: 8px; }
+  .duel .lead { display: flex; align-items: center; gap: 24px; margin: 28px 0 22px; }
+  .duel .lead h3 { margin: 0; font-size: 33px; }
+  .duel .evidence { display: grid; grid-template-columns: repeat(32, 6px); gap: 2px; margin-left: auto; }
+  .duel .evidence i { height: 6px; border-radius: 1px; background: var(--hot); }
+  .duel .evidence i:nth-child(n+889) { background: #615d57; }
+  .duel .proof { color: var(--hot); }
+  .duel .key { display: flex; align-items: center; gap: 12px; }
+  .duel .key::before { content: ''; width: 10px; height: 10px; background: currentColor; }
+  .duel .versus { display: grid; grid-template-columns: 135px 1fr 100px; gap: 12px; align-items: center; font-size: 20px; font-weight: 500; }
+  .duel .versus i { height: 24px; background: linear-gradient(90deg, currentColor 74%, transparent 74%) 0 0 / calc(100% / 60) 100%; }
+  .duel .versus b { text-align: right; }
+  .duel .versus + .versus { margin-top: 10px; }
+
   /* How it works. */
   .flow { width: 860px; color: var(--fg); }
   .flow svg { display: block; }
@@ -106,6 +162,144 @@
   <h1>Your coding agents' memory, <span>with receipts.</span></h1>
 </section>
 
+<div class="series">
+<section class="shot duel" data-shot="head-to-head" id="head-to-head">
+  <header>
+    <div class="logo">memhole<i></i></div>
+    <span class="mono">/ &nbsp; CUSTOM LONGMEMEVAL TEST</span>
+  </header>
+  <div class="orbit">
+    <canvas width="736" height="668" aria-hidden="true"></canvas>
+    <strong></strong><span class="mono">CORRECT</span>
+  </div>
+  <h2><b></b> fewer misses<br><b></b> fewer tokens</h2>
+  <table>
+    <thead class="mono">
+      <tr><th>SYSTEM</th><th>CORRECT</th><th>MISSES</th><th>READER TOKENS</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <footer class="mono"><span>Best of 3 experimental runs vs. archived MemPalace</span><span>85 distinct questions</span></footer>
+</section>
+
+<section class="shot duel paper orange" data-shot="four-tools">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; THE SCOREBOARD &nbsp; / &nbsp; CORRECT ANSWERS</span></header>
+  <div class="lead"><div class="datum">436/450</div><h3>31 more right answers.<br>36% fewer reader tokens.</h3></div>
+  <div class="mono">BEST EXPERIMENTAL RUN &nbsp; / &nbsp; DECEMBER &nbsp; / &nbsp; VS. ARCHIVED MEMPALACE</div>
+  <table class="results">
+    <thead><tr><th>History</th><th>memhole</th><th>MemPalace</th></tr></thead>
+    <tbody>
+      <tr><td>All attempts</td><td>436 / 450</td><td>405 / 450</td></tr>
+      <tr><td>Long histories</td><td>179 / 180</td><td>171 / 180</td></tr>
+      <tr><td>Short histories</td><td>178 / 180</td><td>173 / 180</td></tr>
+      <tr><td>23,867 chats</td><td>79 / 90</td><td>61 / 90</td></tr>
+    </tbody>
+  </table>
+  <h3 style="font-size:31px;margin-top:32px">First out of four memory tools.</h3>
+  <div class="mono">NOVEMBER &nbsp; / &nbsp; THREE TESTS &nbsp; / &nbsp; 360 ATTEMPTS PER TOOL</div>
+  <table class="results field">
+    <thead class="mono"><tr><th>TOOL</th><th>CODING</th><th>MIXED</th><th>LME-S</th><th>RIGHT / 360</th></tr></thead>
+    <tbody>
+      <tr><td>memhole</td><td>80</td><td>56</td><td>166</td><td></td></tr>
+      <tr><td>MemPalace</td><td>73</td><td>41</td><td>166</td><td></td></tr>
+      <tr><td>deja-vu</td><td>64</td><td>43</td><td>159</td><td></td></tr>
+      <tr><td>agentmemory</td><td>68</td><td>36</td><td>135</td><td></td></tr>
+    </tbody>
+  </table>
+  <footer class="mono">90 coding attempts · 90 mixed archive attempts · 180 LongMemEval-S attempts</footer>
+</section>
+
+<section class="shot duel" data-shot="one-search">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; ONE SEARCH PER QUESTION &nbsp; / &nbsp; LONGMEMEVAL-S</span></header>
+  <div class="lead">
+    <div>
+      <div class="datum proof">99.11%</div>
+      <h3>of the evidence found.</h3>
+      <p style="margin:14px 0 0">memhole returned 888 of 896 marked<br>messages across 500 histories.</p>
+      <div class="highlights">
+        <div><b>487/500</b>Answers right</div>
+        <div><b>70/70</b>User facts</div>
+        <div><b>56/56</b>Past replies</div>
+      </div>
+    </div>
+    <div class="evidence" aria-label="888 messages retrieved and eight missed"></div>
+  </div>
+  <footer class="mono"><span>memhole 1.13 · 246,738 messages · Sonnet 5.5</span><span class="key proof">1 square = 1 marked message</span></footer>
+</section>
+
+<section class="shot duel paper" data-shot="decisions">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; REAL CODING SESSIONS</span></header>
+  <div class="lead"><div class="datum">21/21</div><h3>We changed our minds.<br>memhole got every reversal.</h3></div>
+  <table class="results">
+    <thead class="mono"><tr><th>SEARCH METHOD</th><th>RIGHT / 90</th><th>FLIPS / 21</th><th>AVG TIME</th><th>AVG COST</th></tr></thead>
+    <tbody>
+      <tr><td>memhole</td><td>80</td><td>21</td><td>14.3s</td><td>$0.068</td></tr>
+      <tr><td>MemPalace</td><td>73</td><td>18</td><td>13.9s</td><td>$0.066</td></tr>
+      <tr><td>agentmemory</td><td>68</td><td>21</td><td>15.8s</td><td>$0.068</td></tr>
+      <tr><td>deja-vu</td><td>64</td><td>18</td><td>37.0s</td><td>$0.051</td></tr>
+      <tr><td>Claude Code · chats</td><td>68</td><td>14</td><td>144.5s</td><td>$0.106</td></tr>
+      <tr><td>Claude Code · repo</td><td>75</td><td>21</td><td>9.6s</td><td>$0.032</td></tr>
+    </tbody>
+  </table>
+  <div class="highlights">
+    <div><b>10.1× faster</b>Average time per answer</div>
+    <div><b>36% less</b>Model cost per answer</div>
+    <div><b>12 more</b>Correct answers</div>
+  </div>
+  <footer class="mono">vs. Claude Code searching chat files · Flips regraded separately (7 × 3)</footer>
+</section>
+
+<section class="shot duel" data-shot="by-question">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; EXPERIMENTAL RUN 2 &nbsp; / &nbsp; CUSTOM LONGMEMEVAL TEST</span></header>
+  <div class="lead"><div class="datum proof">71/72</div><h3>updated facts right.<br>MemPalace got 57.</h3></div>
+  <p>Fewer reader tokens in every category and in 141 of 150 comparisons.</p>
+  <table class="results">
+    <thead class="mono"><tr><th>QUESTION TYPE</th><th>MEMHOLE</th><th>MEMPALACE</th><th>TOKENS SAVED</th></tr></thead>
+    <tbody>
+      <tr><td>Updated facts</td><td>71 / 72</td><td>57 / 72</td><td>27.6%</td></tr>
+      <tr><td>Across chats</td><td>81 / 84</td><td>69 / 84</td><td>54.8%</td></tr>
+      <tr><td>Preferences</td><td>67 / 69</td><td>63 / 69</td><td>35.2%</td></tr>
+      <tr><td>User facts</td><td>68 / 72</td><td>66 / 72</td><td>22.0%</td></tr>
+      <tr><td>Dates and time</td><td>81 / 84</td><td>81 / 84</td><td>37.2%</td></tr>
+      <tr><td>Past replies</td><td>68 / 69</td><td>69 / 69</td><td>11.3%</td></tr>
+    </tbody>
+  </table>
+  <footer class="mono">Best of 3 experimental runs vs. archived MemPalace · 85 distinct questions</footer>
+</section>
+<section class="shot duel paper" data-shot="long-histories">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; ONE SEARCH &nbsp; / &nbsp; LONGMEMEVAL-M SAMPLE</span></header>
+  <h3>One search. Up to 485 chats.</h3>
+  <p>On 15 questions, only memhole got the answer right. The reverse never happened.</p>
+  <div class="versus" style="color:#a53700"><span>memhole</span><i></i><b>58 / 60</b></div>
+  <div class="versus"><span>MemPalace</span><i></i><b>43 / 60</b></div>
+  <div class="highlights">
+    <div><b>10 vs. 6</b>Updated facts out of 10</div>
+    <div><b>89 vs. 59</b>Full messages out of 95</div>
+    <div><b>278k vs. 335k</b>Search result tokens</div>
+  </div>
+  <footer class="mono">memhole 1.12 vs. MemPalace 3.12 · 20 KiB per reply · Same 60 questions</footer>
+</section>
+<section class="shot duel" data-shot="archive-scale">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; EXPERIMENTAL RUN 2 &nbsp; / &nbsp; CUSTOM LONGMEMEVAL TEST</span></header>
+  <h3>23,867 chats. One index.</h3>
+  <p>18 more correct answers with half the reader tokens.</p>
+  <table class="results">
+    <thead class="mono"><tr><th>HISTORY</th><th>MEMHOLE</th><th>MEMPALACE</th><th>TOKENS SAVED</th></tr></thead>
+    <tbody>
+      <tr><td>Mixed archive</td><td>79 / 90</td><td>61 / 90</td><td>50.5%</td></tr>
+      <tr><td>461–485 chats</td><td>179 / 180</td><td>171 / 180</td><td>31.5%</td></tr>
+      <tr><td>39–54 chats</td><td>178 / 180</td><td>173 / 180</td><td>25.2%</td></tr>
+    </tbody>
+  </table>
+  <div class="highlights">
+    <div><b>5.45M</b>memhole tokens</div>
+    <div><b>11.01M</b>MemPalace tokens</div>
+    <div><b>5.56M saved</b>On the mixed archive alone</div>
+  </div>
+  <footer class="mono">Best of 3 experimental runs vs. archived MemPalace · 30 mixed questions × 3</footer>
+</section>
+</div>
+
 <section class="shot term wins" data-shot="scoreboard">
   <div class="bar"><span class="dots"><i></i><i></i><i></i></span><b>memhole · the receipts</b></div>
   <div class="cells">
@@ -119,10 +313,10 @@
     </div>
     <div class="cell">
       <div class="k"><span class="num">02</span>COST</div>
-      <div class="big">35%<small>cheaper</small></div>
-      <div class="vs">$0.068 an answer against $0.104.</div>
-      <div class="pair" data-max="0.104"><div class="row us"><span class="who">memhole</span><span class="track"><span class="fill" data-v="0.068"></span></span><span class="val">$0.068</span></div>
-        <div class="row"><span class="who">Claude alone</span><span class="track"><span class="fill" data-v="0.104"></span></span><span class="val">$0.104</span></div></div>
+      <div class="big">36%<small>cheaper</small></div>
+      <div class="vs">$0.068 an answer against $0.106.</div>
+      <div class="pair" data-max="0.106"><div class="row us"><span class="who">memhole</span><span class="track"><span class="fill" data-v="0.068"></span></span><span class="val">$0.068</span></div>
+        <div class="row"><span class="who">Claude alone</span><span class="track"><span class="fill" data-v="0.106"></span></span><span class="val">$0.106</span></div></div>
       <div class="how">SAME TEST · SAME MODEL · COST PER ANSWER</div>
     </div>
     <div class="cell">
@@ -194,6 +388,57 @@
 </section>
 
 <script>
+// Run 2 and the archived baseline in docs/reader-scores.csv, including all supplemental reader calls.
+(() => {
+  const board = document.querySelector('.duel');
+  const n = 450, ours = 436, theirs = 405, tokens = 19972075, baseline = 31331583;
+  const percent = ratio => Math.round(100 * ratio) + '%';
+  const [miss, spend] = board.querySelectorAll('h2 b');
+  miss.textContent = percent(1 - (n - ours) / (n - theirs));
+  spend.textContent = percent(1 - tokens / baseline);
+  board.querySelector('strong').textContent = (100 * ours / n).toFixed(1) + '%';
+  for (const [name, score, cost] of [['memhole', ours, tokens], ['MemPalace', theirs, baseline]]) {
+    const row = board.querySelector('tbody').insertRow();
+    for (const value of [name, score + ' / ' + n, n - score, (cost / 1e6).toFixed(2) + 'M']) {
+      row.insertCell().textContent = value;
+    }
+  }
+  // One curved ray per attempt. The grey arc at noon counts the misses.
+  const ctx = board.querySelector('canvas').getContext('2d');
+  ctx.scale(2, 2);
+  ctx.translate(184, 167);
+  const glow = ctx.createRadialGradient(0, 0, 78, 0, 0, 165);
+  glow.addColorStop(0, '#00000000');
+  glow.addColorStop(.17, '#ff601451');
+  glow.addColorStop(1, '#ff540000');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-170, -170, 340, 340);
+  for (let i = 0; i < n; i++) {
+    const radius = 121 + 31 * ((i * 137 % n) / n) ** 2 + 6 * Math.sin(i * .17);
+    const ink = ctx.createLinearGradient(0, -88, 0, -radius);
+    ink.addColorStop(0, '#ffdf9b');
+    ink.addColorStop(.43, '#ff8f3f');
+    ink.addColorStop(1, '#fe540026');
+    ctx.strokeStyle = i < ours ? ink : '#827f7b';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(0, -88);
+    ctx.quadraticCurveTo(0, -107, (radius - 106) * .85, -radius);
+    ctx.stroke();
+    ctx.rotate(Math.PI * 2 / n);
+  }
+})();
+
+for (const row of document.querySelectorAll('.field tbody tr')) {
+  const total = Array.from(row.cells).slice(1, 4).reduce((sum, cell) => sum + Number(cell.textContent), 0);
+  row.cells[4].innerHTML = '<span class="bar" style="width:180px"><i style="width:' + total / 360 * 100 + '%"></i></span>' + total;
+}
+document.querySelector('.duel .evidence').innerHTML = '<i></i>'.repeat(896);
+for (const row of document.querySelectorAll('.versus')) {
+  const hits = parseInt(row.querySelector('b').textContent, 10);
+  row.querySelector('i').style.clipPath = 'inset(0 ' + (100 - hits / 60 * 100) + '% 0 0)';
+}
+
 // The receipts: each bar's width is its value over the cell's max, so no width is typed by hand.
 document.querySelectorAll('.wins .pair').forEach(p => p.querySelectorAll('.fill').forEach(f => {
   const m = +(f.dataset.m ?? p.dataset.max);

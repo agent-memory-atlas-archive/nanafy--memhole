@@ -35,7 +35,7 @@ ok(pkg.name === "memhole" && pkg.bin.memhole === "dist/memhole.mjs" && pkg.bin.m
   "package.json is memhole and installs memhole, plus memsearch from its own entry");
 
 const names = Object.keys(claudeServers);
-ok(typeof codex.mcpServers === "object" && Object.keys(codex.mcpServers).join() === names.join(), `both declare the same MCP servers: ${names.join(", ")}`);
+ok(typeof codex.mcpServers === "object" && Object.keys(codex.mcpServers).sort().join() === [...names, "memhole-footer"].sort().join(), `Codex adds only the footer to shared servers: ${names.join(", ")}`);
 const prefix = `mcp__plugin_${claude.name}_${names[0]}__`;
 ok(names.length === 1 && readFileSync(join(root, "hooks", "mod.ts"), "utf8").includes(prefix), `hooks/mod.ts matches the tools as ${prefix}*`);
 

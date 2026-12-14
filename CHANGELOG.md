@@ -3,6 +3,10 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.16.0 (2026-12-14)
+
+- **Codex CLI footer.** The plugin now includes an optional status line with context and account limits on the left and live memory indexing status on the right. See the [setup instructions](https://github.com/nanafy/memhole/blob/master/docs/REFERENCE.md#codex-footer). (#589)
+
 ## 1.15.0 (2026-12-14)
 
 - **Refusal shield across every agent.** False-positive model refusals (API safeguard errors, synthetic Claude refusal events, soft policy/copyright/dual-use refusals scored locally with a 4-axis refusal cone, and short retry loops within five minutes) are archived as `kind = 'refusal'` instead of indexed, keeping them out of search, `memory_zoom` and session-start recaps across Claude Code, Codex, Antigravity, pi and opencode. Raw text stays in `docs` reversibly, and `npm run migrate:refusal` cleans existing indexes (dry-run by default; `-- --apply` to apply). (#586)

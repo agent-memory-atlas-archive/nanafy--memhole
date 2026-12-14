@@ -17,4 +17,4 @@ Expand a requested hit with `memory_zoom`. Give its numeric ID so the user can
 refer to it in later messages. In clients with trusted memhole prompt hooks,
 `@mem:<id>` and `@mem:"words"` insert memory context into a prompt. If hooks are
 unavailable, call the corresponding zoom/search tool directly. Codex does not
-provide Claude's mod pane, Zoom/Insert buttons or footer; use chat results instead.
+provide Claude's mod pane or Zoom/Insert buttons; use chat results instead.

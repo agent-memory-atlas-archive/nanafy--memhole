@@ -128,7 +128,7 @@ Reading an agent's saved chats and adding features inside that agent are separat
 | Repeats tools and saved files through the CLI | Yes | Yes | Yes | Yes | Yes |
 | Repeats inbox | Pane with automatic drafting on 2.1.287+ | On-demand drafting and review in chat, reminders with trusted hooks | Side pane; new repeats are sorted by the repeats skill | Shared MCP tools | Shared MCP tools |
 | Search pane and saved-files pane | 2.1.287+ | Results in chat | Saved files in the side pane; results in chat | Results through tools | Results through tools |
-| Memory-usage indication | 2.1.287+ footer | Trusted Stop hook | Status line tick (`mem ✓ HH:MM` / `mem: indexing`); no per-reply search count | No | No |
+| Memory-usage indication | 2.1.287+ footer | [Optional CLI footer](#codex-footer) and trusted Stop hook | Status line tick (`mem ✓ HH:MM` / `mem: indexing`); no per-reply search count | No | No |
 | Removes a turn from its original chat file | Yes | Index-only deletion | Whole chats, with their traces in agy's own files | Index-only deletion, with sync on | No reader |
 
 **What has been tested:** Claude Code has plugin/mod tests and daily use. See [Codex status](#codex-status)
@@ -249,6 +249,29 @@ it backs up the index once (`memory.db.pre-codex-rows.bak`), then embeds only th
 keeping their IDs, text and privacy rules. A failed repair costs the sweep one log line and is tried
 again at the next one. In a clone of the repo, `npm run migrate:codex-rows` counts what is left; add `-- --apply` to repair
 by hand. See [parity status](CODEX-PARITY.md) for test coverage and limits.
+
+### Codex footer
+
+The plugin includes a status line for Codex CLI builds with the
+`tui_extensions_statusline` feature. To use it, merge these keys into the
+existing sections of `~/.codex/config.toml` and restart Codex. This selects
+memhole in place of any current status line provider. Keep the previous
+value if you want to switch back.
+
+```toml
+[features]
+tui_extensions_statusline = true
+
+[tui]
+status_line_provider = { server = "memhole-footer", tool = "statusline" }
+```
+
+Context and account limits appear on the left. The memory indicator sits
+on the right when space permits. It appears after the first index request.
+Yellow means pending or indexing, red means the latest request failed,
+and green shows the local time of the last completed sweep. Activity and
+the thread title use a separate row. To switch back, restore your previous
+settings. The plugin supplies the server automatically.
 
 ### Codex status
 
@@ -800,7 +823,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.15.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.16.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -812,7 +835,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.15.0`; `:1.15` follows the newest 1.15.x); there is
+  release's `compose.yaml` names its own image tag (`:1.16.0`; `:1.16` follows the newest 1.16.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

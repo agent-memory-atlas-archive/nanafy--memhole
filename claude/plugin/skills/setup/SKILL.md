@@ -7,6 +7,13 @@ version: 1.0.0
 
 # Setup
 
+For a Codex CLI footer request, the plugin already supplies the server.
+Merge `tui_extensions_statusline = true` under `[features]` and
+`status_line_provider = { server = "memhole-footer", tool = "statusline" }`
+under `[tui]` in the active Codex config.toml. Preserve unrelated keys.
+Restart Codex to see memory status on the right. A footer-only request
+needs no indexing changes.
+
 In Codex, call `memory_setup` with no arguments before configuring memory. Its
 `workspacePath` comes from trusted hooks or the saved Codex session when available.
 If workspace context is missing, bind this chat's absolute working directory with

@@ -1,6 +1,6 @@
 {
   "name": "memhole",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "Search coding-agent history by meaning and keyword, locally. Shared memory tools; setup, private, checkpoint, save, repeats and search skills; Codex lifecycle hooks for continuity and indexing.",
   "author": {
     "name": "nanafy"
@@ -11,6 +11,7 @@
   "skills": ["./skills/setup", "./skills/private", "./skills/checkpoint", "./skills/save", "./skills/repeats", "./codex/skills/search"],
   "hooks": "./hooks/codex.json",
   "mcpServers": {
+    "memhole-footer": {"command": "node", "args": ["./scripts/codex-footer.mjs"], "cwd": "."},
     "memhole": {
       "command": "node",
       "args": ["./scripts/launch-codex.mjs"],

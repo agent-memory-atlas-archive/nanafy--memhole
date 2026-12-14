@@ -53,6 +53,7 @@ function copySkills(paths, out) {
 async function codexPlugin(out) {
  const manifest=json(join(root,'.codex-plugin/plugin.json'));
  manifest.skills=copySkills(manifest.skills,out);
+ manifest.mcpServers['memhole-footer'].args=['./footer.mjs'];
  manifest.mcpServers.memhole={command:'node',args:['./mcp.mjs'],cwd:'.'};
  write(join(out,'.codex-plugin/plugin.json'),manifest);
  const hooks=json(join(root,'hooks/codex.json'));
@@ -60,7 +61,7 @@ async function codexPlugin(out) {
   hook.command=hook.command.replace('/scripts/codex-hook.mjs','/hooks/codex-hook.mjs');
  write(join(out,'hooks/codex.json'),hooks);
  await build({...bundleOptions,outdir:out,entryPoints:{'hooks/codex-hook':join(root,'scripts/codex-hook.mjs'),
-  server:join(root,'scripts/launch-mcp.mjs'),mcp:join(root,'scripts/codex-bootstrap.mjs')}});
+  footer:join(root,'scripts/codex-footer.mjs'),server:join(root,'scripts/launch-mcp.mjs'),mcp:join(root,'scripts/codex-bootstrap.mjs')}});
 }
 
 async function claudePlugin(out) {

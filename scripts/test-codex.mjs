@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const tests = [
+  'tests/codex-footer.test.mjs',
   'tests/detached-pipes.test.mjs',
   'tests/codex-archive.test.mjs',
   'tests/plugin-distribution.test.mjs',
