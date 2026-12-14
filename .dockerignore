@@ -4,6 +4,7 @@
 !package-lock.json
 !tsconfig.json
 !scripts
+!hooks/footer.ts
 !bin
 !core
 !integrations

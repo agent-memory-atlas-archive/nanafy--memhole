@@ -3,8 +3,9 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
-## 1.16.1 (2026-12-14)
+## 1.16.2 (2026-12-14)
 
+- Includes the shared memory label in the Docker build. This release ships the changes from the unpublished 1.16.1 build. (#591)
 - Claude Code, Codex and Antigravity share footer formatting. Antigravity now distinguishes a queued request from a running index worker. (#590)
 
 ## 1.16.0 (2026-12-14)
