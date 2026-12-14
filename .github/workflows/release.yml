@@ -57,12 +57,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  # The sync server's image: smoke-tested, started on arm64, and pushed to ghcr.io once every check has
-  # passed and before npm publishes, so a release whose deploy/compose.yaml names an image that never
-  # reached ghcr.io stops before npm.
-  docker:
-    needs: [proof, checks]
+  # Build and smoke-test both sync server images natively in parallel with proof and checks. Nothing is pushed here.
+  docker-verify:
+    if: github.repository == 'nanafy/memhole'
     uses: ./.github/workflows/docker.yml
+    with:
+      mode: verify
+
+  # Push the verified multi-arch image to ghcr.io once every check has passed and before npm publishes, so a
+  # release whose deploy/compose.yaml names an image that never reached ghcr.io stops before npm.
+  docker:
+    needs: [proof, checks, docker-verify]
+    uses: ./.github/workflows/docker.yml
+    with:
+      mode: push
 
   publish:
     needs: docker

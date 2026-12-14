@@ -4,7 +4,7 @@ import type { IndexSettings, MemoryConfig } from "../config.ts";
 export type Row = {
   source: string; project: string; session_id: string | null;
   role: string | null; ts: string | null; path: string; text: string; hash: string;
-  kind: Kind | "tool"; agent: string; tool: string | null;
+  kind: Kind | "tool" | "refusal"; agent: string; tool: string | null;
   key?: string | null;
 };
 

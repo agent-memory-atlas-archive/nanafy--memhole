@@ -12,6 +12,7 @@ import { GaveUp, LeftOut, stopPdfReader } from "./pdf.ts";
 import { getConfig, readIndexSettings, type GpuMode, type IndexSettings, type MemoryConfig } from "./config.ts";
 import { settingText } from "./settings.ts";
 import { EMBED } from "./models.ts";
+import { isHardRefusal, isSoftRefusal, refusalLoopIds } from "./refusal.ts";
 import { ensureGpuRuntime } from "./gpu.ts";
 import { INDEX_TOOLS } from "./names.mjs";
 import { acquireIngestLock, heldIngestLock } from "./ingest-lock.ts";
@@ -364,6 +365,7 @@ type Queued = { row: Row; passages: string[] };
 
 class BatchWriter {
   readonly queued = new Set<string>();
+  readonly refusalSessions = new Set<string>();
   found = 0;
   written = 0;
   private foundPassages = 0;
@@ -383,9 +385,11 @@ class BatchWriter {
   }
 
   queue(row: Row): void {
-    const passages = passagesFor(row, this.settings.tools);
-    this.queued.add(row.hash); this.buf.push({ row, passages }); this.bufPassages += passages.length; this.found++;
-    this.foundPassages += passages.length; this.queuedChars += row.text.length;
+    const r = row.kind === "conversation" && row.role === "assistant" && isHardRefusal(row.text) ? { ...row, kind: "refusal" as const } : row;
+    if (r.kind === "refusal" && r.session_id) this.refusalSessions.add(r.session_id);
+    const passages = passagesFor(r, this.settings.tools);
+    this.queued.add(r.hash); this.buf.push({ row: r, passages }); this.bufPassages += passages.length; this.found++;
+    this.foundPassages += passages.length; this.queuedChars += r.text.length;
   }
 
   async flush(all = false): Promise<void> {
@@ -405,7 +409,26 @@ class BatchWriter {
     const flat = perRowChunks.flat();
     let vecs: number[][] = [];
     if (flat.length) vecs = await embedInSlices(await this.pick(this.foundPassages), flat);
-    this.backend.writeRows(batch.map((b) => b.row), perRowChunks, vecs, { queue: true });
+    const rows: Row[] = [];
+    const keptChunks: string[][] = [];
+    const keptVecs: number[][] = [];
+    let offset = 0;
+    for (let i = 0; i < batch.length; i++) {
+      const chunks = perRowChunks[i];
+      const rowVecs = vecs.slice(offset, offset + chunks.length);
+      offset += chunks.length;
+      const r = batch[i].row;
+      if (r.kind === "conversation" && isSoftRefusal(r.role, r.text, rowVecs, EMBED.id)) {
+        rows.push({ ...r, kind: "refusal" });
+        keptChunks.push([]);
+        if (r.session_id) this.refusalSessions.add(r.session_id);
+      } else {
+        rows.push(r);
+        keptChunks.push(chunks);
+        for (const v of rowVecs) keptVecs.push(v);
+      }
+    }
+    this.backend.writeRows(rows, keptChunks, keptVecs, { queue: true });
     this.written += batch.length;
     this.log(`\r  indexed ${this.written.toLocaleString()} new msgs  ${(this.written / ((Date.now() - this.t0) / 1000)).toFixed(1)}/s   `);
   }
@@ -573,6 +596,10 @@ export async function runIngest(opts: IngestOpts = {}): Promise<IngestResult> {
     const seenMirror = new Set<string>();
     const plan = planFiles(cfg, settings, readers, seenMirror);
     const read = await readFiles(backend, writer, plan, cfg, settings, cutoff, seenMirror, log);
+    if (writer.refusalSessions.size) {
+      const loopIds = [...writer.refusalSessions].flatMap((sid) => refusalLoopIds(backend.sessionTimeline(sid)));
+      if (loopIds.length) backend.archiveRefusals(loopIds);
+    }
     logSkips(plan, read, log);
     const toolsAgedOut = purgeRemoved(backend, settings, cutoff, log);
     const toolsEmbedded = await embedStoredTools(backend, settings, pickEmbedder, log);

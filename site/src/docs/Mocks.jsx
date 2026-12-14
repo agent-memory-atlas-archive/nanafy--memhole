@@ -75,7 +75,7 @@ export function ConfigKeys() {
 }
 
 const GROUPS = {
-  paths: ['home', 'configPath', 'dbPath', 'claudeHome', 'projectsDir', 'codexHome', 'piHome', 'piSessionsDir', 'opencodeDb', 'historyFile'],
+  paths: ['home', 'configPath', 'dbPath', 'claudeHome', 'projectsDir', 'codexHome', 'piHome', 'piSessionsDir', 'opencodeDb', 'antigravityHome', 'historyFile'],
   models: ['embedUrl', 'llamaServerBin', 'embedModelPath', 'onnxCacheDir', 'embedBackend', 'embedModel'],
   search: ['server', 'searchFast', 'sharedServer', 'deepResults', 'normalResults', 'snippetChars', 'aboutLines', 'checkpointLevel'],
   sync: ['syncServer', 'syncNotes', 'syncTools'],

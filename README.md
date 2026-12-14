@@ -122,6 +122,9 @@ Claude Code can grep its own chat files. But grep only finds the exact words you
 - **One file through every chat.** Give it a file, a line, a ticket or a PR. It finds every chat that talked
   about it, next to the git history.
 
+- **Refusals stay out of memory.** Sometimes a model hits a false-positive refusal for no reason. memhole keeps
+  that reply and the retry loop around it out of search, zoom and session recaps, so one bad "no" won't poison
+  your next chat. [Refusal shield](docs/REFERENCE.md#refusal-shield)
 - **Nothing to maintain.** No memory file to write or keep up to date. No AI model reading your chats to take
   notes. It just saves them.
 - **Your notes too.** Point it at a notes folder or an Obsidian vault and your agent searches it next to your

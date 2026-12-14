@@ -26,7 +26,9 @@ async function rowsForTranscript(fp: string, opts: ReadOpts): Promise<Row[]> {
     }
     const text = messageText(ev.message).trim();
     if (!text || text === REMOVED) continue;
-    rows.push({ source: "transcript", project, session_id: ev.sessionId ?? null, role: ev.type, ts: ev.timestamp ?? null, path: fp, text, hash: sha("t:" + (ev.uuid ?? "") + text), kind: classify(text, ev.isMeta === true), agent: "claude", tool: null, key: ev.uuid ?? null });
+    const syntheticRefusal = ev.isApiErrorMessage === true || ev.message?.stop_reason === "refusal" || ev.message?.model === "<synthetic>";
+    const kind = syntheticRefusal ? "refusal" : classify(text, ev.isMeta === true);
+    rows.push({ source: "transcript", project, session_id: ev.sessionId ?? null, role: ev.type, ts: ev.timestamp ?? null, path: fp, text, hash: sha("t:" + (ev.uuid ?? "") + text), kind, agent: "claude", tool: null, key: ev.uuid ?? null });
   }
   for (const r of results) {
     const use = uses.get(r.id);

@@ -71,6 +71,7 @@ function parseTurns(file, drop = new Set(), spans = true, cutFrom) {
       continue;
     }
     if (d.type !== "user" && d.type !== "assistant") continue;
+    if (d.isApiErrorMessage === true || d.message?.stop_reason === "refusal" || d.message?.model === "<synthetic>") continue;
     if (cutFrom !== undefined && (!d.timestamp || d.timestamp >= cutFrom)) break;
     const action = spans && d.type === "assistant" ? privateAction(d.message) : null;
     if (action === "chat") return [];
@@ -83,6 +84,7 @@ function parseTurns(file, drop = new Set(), spans = true, cutFrom) {
     if (inPrivate) continue;
     let text = textOf(d.message);
     if (text === REMOVED || drop.has(d.uuid) || (text && drop.has(turnHash(d.uuid, text)))) continue;
+    if (d.type === "assistant" && (text.startsWith("API Error:") || /safeguards flagged this message|appears to violate our usage policy|stopped by a safety classifier|\[general_harms\]/i.test(text))) continue;
     const tools = d.type === "assistant" ? toolsOf(d.message) : [];
     if (d.type === "user" && text) {
       if (NOISE.some((m) => text.startsWith(m))) continue;

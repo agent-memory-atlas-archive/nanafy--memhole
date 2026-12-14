@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
@@ -43,6 +43,9 @@ await new Promise((r) => setTimeout(r, 500));
 ok(alive(theirs.pid), "a llama-server serving another model is left up");
 ours.kill();
 theirs.kill();
+
+await new Promise((r) => setTimeout(r, 500));
+rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 console.log(failed === 0 ? "\nALL GREEN" : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

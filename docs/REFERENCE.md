@@ -54,8 +54,8 @@ README, word for word.
 - **`memory_about`** looks up one identifier (a file, `file.ts:127`, a ticket id, a PR such as
   `#164`). It checks the working tree, the git history, and every turn that discussed the identifier.
 - **`memory_stats`** shows what is indexed and what is only archived. Content that the harness
-  injects (skill bodies, task notifications, command output) is stored but left out of search on
-  purpose.
+  injects (skill bodies, task notifications, command output) and filtered model refusals are stored
+  but left out of search on purpose.
 - **`memory_refresh`** indexes the current conversation now, without ending the session. The sweep
   runs detached, so it finishes even if the session closes first.
 - **`memory_setup`** shows or changes what is indexed: which agents, whether tool output is
@@ -559,6 +559,16 @@ memhole saved disable <file>        # moves it where the agent does not read it;
 memhole saved remove <file>         # asks first; --yes skips the question
 ```
 
+## Refusal shield
+
+When a model hits a false-positive refusal, indexing it turns one bad reply into context that later chats repeat. memhole filters refusals out of search, `memory_zoom` neighbor windows and session-start recaps across all five agents (Claude Code, Codex, Antigravity, pi and opencode):
+
+- **Hard refusals:** API safeguard errors, refusal stop reasons and synthetic refusal events.
+- **Soft refusals:** Short policy, copyright or dual-use refusals scored locally against a 4-axis refusal cone in the same `embeddinggemma-300m` embedding pass, with no extra model call.
+- **Retry loops:** Short follow-up retries and arguments within five minutes of a refusal in the same session.
+
+Filtered turns are archived as `kind = 'refusal'` rather than deleted: their raw text stays in `docs`, while their search chunks, vectors and keyword entries are dropped. To clean an index built before 1.15.0 in a clone of the repo, run `npm run migrate:refusal` for a dry run, then `npm run migrate:refusal -- --apply` to apply it.
+
 ## Forgetting and private turns
 
 You have three ways to keep a turn out of the results. The list goes from strongest to weakest:
@@ -790,7 +800,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.14.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.15.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -802,7 +812,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.14.0`; `:1.14` follows the newest 1.14.x); there is
+  release's `compose.yaml` names its own image tag (`:1.15.0`; `:1.15` follows the newest 1.15.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

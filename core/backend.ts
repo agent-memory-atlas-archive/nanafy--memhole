@@ -252,9 +252,37 @@ export class SqliteBackend {
 
   sessionSeq(path: string, sessionId: string, withTools: boolean, chatOnly = false): { id: number; ts: string }[] {
     return this.db
-      .prepare("SELECT id, ts FROM docs WHERE path = ? AND session_id = ? AND ts IS NOT NULL AND (? OR kind <> 'tool')" +
+      .prepare("SELECT id, ts FROM docs WHERE path = ? AND session_id = ? AND ts IS NOT NULL AND kind <> 'refusal' AND (? OR kind <> 'tool')" +
         (chatOnly ? " AND kind = 'conversation' AND source = 'transcript'" : "") + " ORDER BY ts, id")
       .all(path, sessionId, withTools ? 1 : 0) as { id: number; ts: string }[];
+  }
+
+  sessionTimeline(sessionId: string): { id: number; role: string | null; kind: string; ts: string | null; text: string }[] {
+    return this.db
+      .prepare("SELECT id, role, kind, ts, text FROM docs WHERE session_id = ? AND kind IN ('conversation', 'refusal') ORDER BY ts, id")
+      .all(sessionId) as { id: number; role: string | null; kind: string; ts: string | null; text: string }[];
+  }
+
+  archiveRefusals(ids: number[]): number {
+    if (!ids.length) return 0;
+    const upd = this.db.prepare("UPDATE docs SET kind = 'refusal' WHERE id = ? AND kind = 'conversation'");
+    const selChunkIds = this.db.prepare("SELECT id FROM chunks WHERE doc_id = ?");
+    const delChunk = this.db.prepare("DELETE FROM chunks WHERE id = ?");
+    const unwait = this.db.prepare("DELETE FROM sync_backlog WHERE id = ?");
+    const dels = ALL_LANES.filter((l) => this.hasLaneChunks(l.vec)).flatMap((l) => [l.vec, l.fts]).map((t) => this.db.prepare(`DELETE FROM ${t} WHERE rowid = ?`));
+    let changed = 0;
+    this.db.transaction(() => {
+      for (const id of ids) {
+        if (upd.run(id).changes === 0) continue;
+        changed++;
+        for (const { id: cid } of selChunkIds.all(id) as { id: number }[]) {
+          for (const del of dels) del.run(BigInt(cid));
+          delChunk.run(cid);
+        }
+        unwait.run(id);
+      }
+    })();
+    return changed;
   }
 
   hydrateTurn(id: number): TurnRow | undefined {

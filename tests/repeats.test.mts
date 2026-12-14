@@ -23,8 +23,10 @@ const ASK = "please show me the board in the viewer";
 type Said = { chat: string; day: number; text?: string; vec?: number[]; reply?: boolean; session?: string | null; ts?: string };
 type Be = InstanceType<typeof SqliteBackend>;
 let seq = 0;
+const openBackends: Be[] = [];
 function fresh(said: Said[]): Be {
   const be = new SqliteBackend(openDb(join(root, `t${++seq}.db`)));
+  openBackends.push(be);
   for (const s of said) {
     const row = (role: string, text: string, min: number) => ({ source: "transcript", project: "proj", session_id: s.session === undefined ? s.chat : s.session, role,
       ts: s.ts ?? `2026-10-${String(s.day).padStart(2, "0")}T10:0${min}:00.000Z`, path: `/projects/proj/${s.chat}.jsonl`, text, hash: `h${++seq}`, kind: "conversation", agent: "claude" });
@@ -522,6 +524,9 @@ config({ private: { turns: [inboxBe.docHashes([evidence.full[0].members[0].id]).
 const publicInbox = await repeatsInboxTool(inboxBe);
 ok("candidates" in publicInbox && publicInbox.candidates.length === 0, "a private turn cannot make a public inbox candidate");
 inboxBe.close();
+
+for (const be of openBackends) { try { be.close(); } catch {  } }
+rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

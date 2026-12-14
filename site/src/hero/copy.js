@@ -3,7 +3,7 @@ import { INSTALL_COMMANDS } from '../data/site';
 export const UI = {
   nav: { docs: "Docs", github: "GitHub" },
   hero: {
-    kicker: "SEARCH FOR CLAUDE CODE, CODEX, PI AND OPENCODE",
+    kicker: "SEARCH FOR CLAUDE CODE, CODEX, ANTIGRAVITY, PI AND OPENCODE",
     titleA: "Every Claude Code chat, ",
     titleB: "searchable.",
     body: "memhole indexes the sessions already on your disk. Ask in plain words. Get back exactly what was said, and when.",

@@ -3,6 +3,11 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.15.0 (2026-12-14)
+
+- **Refusal shield across every agent.** False-positive model refusals (API safeguard errors, synthetic Claude refusal events, soft policy/copyright/dual-use refusals scored locally with a 4-axis refusal cone, and short retry loops within five minutes) are archived as `kind = 'refusal'` instead of indexed, keeping them out of search, `memory_zoom` and session-start recaps across Claude Code, Codex, Antigravity, pi and opencode. Raw text stays in `docs` reversibly, and `npm run migrate:refusal` cleans existing indexes (dry-run by default; `-- --apply` to apply). (#586)
+- **README and reference docs** updated with the refusal shield feature.
+
 ## 1.14.0 (2026-12-14)
 
 - **Antigravity CLI (agy) now shows a live indexing status tick.** `memhole hooks add antigravity` installs a right-aligned status line (`mem ✓ HH:MM`, `mem: indexing`, or `mem: index failed`) stacked below agy's default bar without touching any custom status line you already have, and waits briefly at turn end so fast sweeps flip straight to `mem ✓ HH:MM`. (#582)

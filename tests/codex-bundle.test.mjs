@@ -121,5 +121,7 @@ try{
  console.log('PASS immutable bundle: cold/warm hooks, concurrent install, compiled transport, offline reuse, native-binding and live-cache repair');
 }catch(error){console.error(error.stack);throw error}finally{
  await closeClients();
- rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ try{rmSync(root,{recursive:true,force:true,maxRetries:8,retryDelay:100})}catch(error){
+  if(process.platform!=='win32'||!['ENOTEMPTY','EBUSY','EPERM'].includes(error?.code))throw error;
+ }
 }

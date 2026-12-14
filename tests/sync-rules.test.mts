@@ -8,7 +8,7 @@ delete process.env.MEMHOLE_CONFIG; delete process.env.MEMORY_SEARCH_CONFIG;
 delete process.env.MEMHOLE_DB; delete process.env.MEMORY_DB;
 process.env.MEMHOLE_HOME = join(root, "lone");
 const { makeBackend } = await import("../core/backend.ts");
-const { applyMark, applyRules, queueAllMarks, queueFolderKeys, queueMarksDue } = await import("../core/mark.ts");
+const { CLOCK_OFFSET, applyMark, applyRules, queueAllMarks, queueFolderKeys, queueMarksDue } = await import("../core/mark.ts");
 const { makeGate, privateMode, readRules } = await import("../core/visibility.ts");
 const { projectKey } = await import("../core/harnesses.ts");
 const { configPath, readUserConfig, withConfigLock, writeUserConfig } = await import("../core/user-config.mjs");
@@ -43,6 +43,14 @@ const mark = (m: M, verb: "hide" | "unhide" | "private" | "unprivate", hash: str
 };
 const sync = (m: M) => syncStep(m.be, quiet, m.h);
 const rulesOf = (m: M) => readRules(m.h)!;
+const stampOf = (m: M, list: string, value: string): [number, number, string] => readUserConfig(m.h).syncClocks[list][value];
+const waitAfter = async (m: M, stamp: [number, number, string], maxMs = 5000) => {
+  const offset = Number(m.be.syncMeta(CLOCK_OFFSET));
+  const skew = Number.isSafeInteger(offset) ? offset : 0;
+  const need = stamp[0] + 1 - skew;
+  const until = Date.now() + maxMs;
+  while (Date.now() < need && Date.now() < until) await new Promise((r) => setTimeout(r, Math.max(1, Math.min(20, need - Date.now()))));
+};
 
 const lone = makeBackend(join(root, "lone.db"));
 lone.writeRows([turn("l1")], [[]], [], {});
@@ -70,6 +78,7 @@ mark(B, "private", "t2");
 await sync(B);
 mark(B, "unprivate", "t2");
 await sync(B);
+await waitAfter(A, stampOf(B, "private.turns", "t2"));
 mark(A, "private", "t2");
 await sync(A);
 const aPrivate = rulesOf(A).private.turns.includes("t2");
@@ -82,6 +91,7 @@ ok(rulesOf(B).hidden.includes("t1") && rulesOf(B).private.turns.includes("t2"), 
 
 mark(B, "unprivate", "t2");
 await sync(B);
+await waitAfter(A, stampOf(B, "private.turns", "t2"));
 mark(A, "private", "t2");
 await sync(A);
 await sync(B);
@@ -90,6 +100,7 @@ ok(rulesOf(A).private.turns.includes("t2") && rulesOf(B).private.turns.includes(
 mark(B, "unprivate", "t2");
 await sync(B);
 await pushOutbox(A.be, new SyncClient(srv.url, tokenFile(join(A.h, "sync.token"))), readUserConfig(A.h).sync.vault, Date.now() + 30_000);
+await waitAfter(A, stampOf(B, "private.turns", "t2"));
 mark(A, "private", "t2");
 await pullLog(A.be, new SyncClient(srv.url, tokenFile(join(A.h, "sync.token"))), readUserConfig(A.h).sync.vault, A.id, Date.now() + 30_000, A.h);
 ok(rulesOf(A).private.turns.includes("t2"), "a mark made between a sync's push and its pull stays: its stamp is newer than the rule pulled");
@@ -226,7 +237,7 @@ await sync(Y);
 await backup(data2, join(root, "srv-backup"));
 mark(Y, "unprivate", "r1");
 await sync(Y);
-await new Promise((r) => setTimeout(r, 5));
+await waitAfter(X, stampOf(Y, "private.turns", "r1"));
 mark(X, "private", "r1");
 await sync(X);
 srv2.close();
@@ -343,7 +354,7 @@ await sync(S);
 await hourAhead(() => mark(F, "private", "t9"));
 await hourAhead(() => sync(F));
 const fastStamp = readUserConfig(F.h).syncClocks["private.turns"].t9;
-for (const until = Date.now() + 5000; Date.now() <= fastStamp[0] && Date.now() < until;) await new Promise((r) => setTimeout(r, 20));
+await waitAfter(S, fastStamp, 5000);
 mark(S, "unprivate", "t9");
 await sync(S);
 await hourAhead(() => sync(F));
