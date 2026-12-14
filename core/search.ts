@@ -80,7 +80,11 @@ export function retrievePools(
 export const sparseChunks = (be: Backend, query: string, filters: Filters = {}): number[] =>
   be.bm25(ftsQuery(query), POOL * OVERFETCH, filters);
 
-export async function hybridSearch(
+export async function hybridSearch(...args: Parameters<typeof searchWithPool>): Promise<Hit[]> {
+  return (await searchWithPool(...args)).hits;
+}
+
+export async function searchWithPool(
   beOrDb: Backend | Database.Database,
   query: string,
   n = DEFAULT_N,
@@ -88,7 +92,7 @@ export async function hybridSearch(
   sort: SortOrder = "relevance",
   doRerank = true,
   encoder: Encoder = searchEncoder,
-): Promise<Hit[]> {
+): Promise<{ hits: Hit[]; dense: number[] }> {
   const be: Backend = "denseKnn" in beOrDb ? beOrDb : new SqliteBackend(beOrDb);
   const timing = !!process.env.SEARCH_TIMING;
   const mark = timing ? [Date.now()] : null;
@@ -113,17 +117,17 @@ export async function hybridSearch(
 
   const rerankWidth = Math.max(RERANK_TOP, n);
   const fused = [...scores.entries()].sort((a, b) => b[1].rrf - a[1].rrf).slice(0, rerankWidth);
-  if (fused.length === 0) return [];
+  if (fused.length === 0) return { hits: [], dense };
 
   const ids = fused.map(([id]) => id);
   const byId = be.hydrateDocs(ids);
   const cands = fused
     .filter(([id]) => byId.has(id))
     .map(([id, s]) => ({ ...byId.get(id)!, rrf: s.rrf, dense_rank: s.d, bm25_rank: s.b })) as Hit[];
-  if (cands.length === 0) return [];
+  if (cands.length === 0) return { hits: [], dense };
 
-  if (sort !== "relevance") return sortByTime(cands, sort).slice(0, n);
-  if (!doRerank) return cands.slice(0, n);
+  if (sort !== "relevance") return { hits: sortByTime(cands, sort).slice(0, n), dense };
+  if (!doRerank) return { hits: cands.slice(0, n), dense };
 
   const order = await encoder.rerank(query, cands.map((c) => chunkText.get(c.id) ?? c.text));
   const final = order ? order.map((i) => cands[i]).filter(Boolean) : cands;
@@ -134,7 +138,7 @@ export async function hybridSearch(
     console.error(`[timing] embed+bm25 ${tEmb - t0}ms  retrieve ${tRet - tEmb}ms  ` +
       `rerank(${cands.length}) ${tRr - tRet}ms  total ${tRr - t0}ms`);
   }
-  return final.slice(0, n);
+  return { hits: final.slice(0, n), dense };
 }
 
 export async function rerankDocs(

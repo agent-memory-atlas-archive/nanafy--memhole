@@ -9,9 +9,11 @@ const advice = /\b(?:you (?:had |have )?(?:told|said|suggested|recommended|menti
 
 export function wholeReply(
   be: SqliteBackend, query: string, hits: DocRow[], visible: (ids: number[]) => Set<number>,
-  origin: (machine: string | null) => { machine?: string }, since?: string, until?: string, note?: string,
+  origin: (machine: string | null) => { machine?: string }, since?: string, until?: string, note?: string, dense: number[] = [],
 ): WholeReply {
-  const sessions = new Map(be.docMeta(hits.map(h => h.id)).map(m => [m.id, m.session_id]));
+  const seeds = hits.map(h => h.id);
+  const ids = [...new Set([...seeds, ...dense])];
+  const sessions = new Map(be.docMeta(ids).map(m => [m.id, m.session_id]));
   const chats = new Map<string, number>();
   const timelines = new Map<number, number[]>();
   const rows = new Map<number, Message>();
@@ -20,14 +22,18 @@ export function wholeReply(
     const { id, source, project, agent, path, ts, role, text } = r;
     rows.set(id, { id, source, project, agent, path, ts, role, text, chat, ...origin(r.machine) });
   };
-  const allowed = visible(hits.map(h => h.id));
-  for (const hit of hits) {
-    if (!allowed.has(hit.id)) continue;
+  const allowed = visible(ids);
+  const addMatch = (hit: DocRow) => {
     const session = sessions.get(hit.id);
     const key = JSON.stringify([hit.path, session ?? hit.id, hit.project, hit.agent, hit.machine]);
     const chat = chats.get(key) ?? chats.size + 1;
     chats.set(key, chat);
     add(hit, chat);
+    return { session, chat };
+  };
+  for (const hit of hits) {
+    if (!allowed.has(hit.id)) continue;
+    const { session, chat } = addMatch(hit);
     if (!session || !hit.ts) continue;
     let seq = timelines.get(chat);
     if (!seq) {
@@ -49,8 +55,13 @@ export function wholeReply(
     }
   }
 
-  const seeds = hits.map(h => h.id);
-  const users = [...new Set([...seeds, ...nearby.flat()])].filter(id => rows.has(id) && rows.get(id)?.role !== "assistant");
+  const remaining = dense.filter(id => allowed.has(id) && !rows.has(id));
+  const extra = be.hydrateDocs(remaining);
+  for (const id of remaining) {
+    const row = extra.get(id);
+    if (row?.source === "transcript" && row.role === "user") addMatch(row);
+  }
+  const users = [...new Set([...seeds, ...dense, ...nearby.flat()])].filter(id => rows.has(id) && rows.get(id)?.role !== "assistant");
   const replies = seeds.filter(id => rows.get(id)?.role === "assistant");
   const order = !users.length ? replies : advice.test(query)
     ? [...replies.slice(0, 3), ...users.slice(0, 6), ...replies.slice(3, 5), ...users.slice(6)]

@@ -90,6 +90,10 @@ ok(bad.refused[0]?.reason === "no row with this id" && bad.changed === 0, "an un
 const whole = await searchTool(be, { query: "fence paperwork", depth: "whole", k: 1, rerank: false }, {}, fakeEncoder);
 ok("whole" in whole && whole.results.length === 2 && whole.results[0].id === pubId &&
   whole.results[1].text === "an unrelated closing turn", "whole search skips hidden and private neighbours before counting distance");
+const expanded = await searchTool(be, { query: "orchard", depth: "whole", rerank: false }, {}, fakeEncoder);
+ok("whole" in expanded && expanded.results.some(r => r.id === pubId) &&
+  !expanded.results.some(r => [hidId, privId, sessId, lifeId, insideId, chatId].includes(r.id)),
+  "a whole search with semantic matches respects hidden turns, private chats, folders and spans");
 const windowed = await searchTool(be, { query: "fence paperwork", depth: "whole", until: "2026-08-01T10:03Z", rerank: false }, {}, fakeEncoder);
 ok("whole" in windowed && windowed.results.length === 1 && windowed.results[0].id === pubId, "the date bound applies to neighbours too");
 const incompatible = await searchTool(be, { query: "fence", depth: "whole", source: "memory" }, {}, fakeEncoder);

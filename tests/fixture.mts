@@ -10,11 +10,12 @@ import { migrateAgent } from "../core/migrations/agent.ts";
 import { EMBED } from "../core/models.ts";
 import { classify } from "../core/classify.ts";
 import { passagesFor } from "../core/ingest.ts";
-import { retrievePools, hybridSearch, zoom, sortByTime, POOL, type Hit } from "../core/search.ts";
+import { retrievePools, hybridSearch, zoom, sortByTime, POOL, RERANK_TOP, type Hit } from "../core/search.ts";
 import { SqliteBackend } from "../core/backend.ts";
 import { resolveProjectKeys, REPO_ROOTS } from "../core/projects.ts";
 import { about } from "../core/about.ts";
 import { rerankTool, searchTool, zoomTool } from "../core/tools.ts";
+import { leanReply } from "../core/lean-reply.ts";
 import { DEEP_DIRECTIVE } from "../core/deep-directive.ts";
 import { fakeEmbed, fakeEncoder } from "./fixture/fake-encoder.mjs";
 
@@ -423,6 +424,24 @@ check("L1", under.index?.total === 1 && under.index.rows[0]?.text.includes("my_f
   const big = await searchTool(sbe, { query: "indigo", depth: "whole", rerank: false, since: "2026-12-07" }, {}, fakeEncoder);
   check("S5", "whole" in big && !big.results.length && big.omitted.length === 1 &&
     sbe.getDoc(big.omitted[0])?.text === large.text, "an oversized turn keeps its zoom id without a partial quote");
+  const requests = Array.from({ length: RERANK_TOP + 5 }, (_, i) => ({
+    ...said("08", "orchard schedule " + i, i + 20), role: "user",
+  }));
+  const extra = requests.map(r => passagesFor(r, ["*"]));
+  sbe.writeRows(requests, extra, extra.flat().map(fakeEmbed).map(v => Array.from(v)));
+  const ask = { query: "orchard schedule", depth: "whole" as const, since: "2026-12-08", rerank: false };
+  const reused = await searchTool(sbe, ask, {}, fakeEncoder);
+  check("S6", "whole" in reused && new Set(reused.results.map(r => r.id)).size === requests.length &&
+    reused.results.length === requests.length, "whole search reuses user matches beyond the fusion cutoff once");
+  const limited = await searchTool(sbe, { ...ask, k: 1 }, {}, fakeEncoder);
+  check("S7", "whole" in limited && limited.results.length === 1, "an explicit k limits the direct matches");
+  const crowded = requests.map((r, i) => ({ ...said("09", r.text + " multilingual ".repeat(80), 100 + i), role: "user" }));
+  const chunks = crowded.map(r => passagesFor(r, ["*"]));
+  sbe.writeRows(crowded, chunks, chunks.flat().map(fakeEmbed).map(v => Array.from(v)));
+  const capped = await searchTool(sbe, { ...ask, since: "2026-12-09" }, {}, fakeEncoder);
+  check("S8", "whole" in capped && capped.omitted.length > 0 && Buffer.byteLength(leanReply(capped)) <= 20 * 1024 &&
+    new Set([...capped.results.map(r => r.id), ...capped.omitted]).size === crowded.length &&
+    capped.results.every(r => sbe.getDoc(r.id)?.text === r.text), "extra matches respect the byte limit and keep zoom IDs");
   sdb.close();
   for (const ext of ["", "-wal", "-shm"]) rmSync(sPath + ext, { force: true });
   const st = "depth" in deep ? deep.since_top : undefined;

@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -42,8 +42,8 @@ ok(addAddon("pi") === piFile && addAddon("opencode") === ocFile && addonState("p
 const bin = join(work, "bin"), runs = join(work, "runs");
 mkdirSync(bin); mkdirSync(runs);
 const stub = (head: string) => {
-  if (process.platform === "win32") writeFileSync(join(bin, "memhole.cmd"), `@echo off\r\necho %* > "${runs}\\%1-%RANDOM%"\r\n${head ? `echo ${head} %1\r\n` : ""}echo stub output\r\n`);
-  else { writeFileSync(join(bin, "memhole"), `#!/bin/sh\necho "$@" > "${runs}/$1-$$"\n${head ? `echo ${head} $1\n` : ""}echo stub output\n`); chmodSync(join(bin, "memhole"), 0o755); }
+  if (process.platform === "win32") writeFileSync(join(bin, "memhole.cmd"), `@echo off\r\nmkdir "${runs}\\%1-%RANDOM%"\r\n${head ? `echo ${head} %1\r\n` : ""}echo stub output\r\n`);
+  else { writeFileSync(join(bin, "memhole"), `#!/bin/sh\nmkdir "${runs}/$1-$$"\n${head ? `echo ${head} $1\n` : ""}echo stub output\n`); chmodSync(join(bin, "memhole"), 0o755); }
 };
 stub("memhole");
 process.env.PATH = bin + delimiter + process.env.PATH;
@@ -51,7 +51,7 @@ const ran = async () => {
   for (let i = 0; i < 50; i++) {
     const { readdirSync } = await import("node:fs");
     const seen = readdirSync(runs);
-    if (seen.length) { for (const f of seen) rmSync(join(runs, f)); return seen.map((f) => f.replace(/-\d+$/, "")); }
+    if (seen.length) { for (const f of seen) rmdirSync(join(runs, f)); return seen.map((f) => f.replace(/-\d+$/, "")); }
     await new Promise((r) => setTimeout(r, 100));
   }
   return [];

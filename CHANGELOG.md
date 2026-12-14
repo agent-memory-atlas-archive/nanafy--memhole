@@ -3,6 +3,11 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.13.0 (2026-12-14)
+
+- Whole-message search now checks user messages that matched by meaning even when they missed the top 32. It uses the same local search and the same 20 KiB reply limit. (#578)
+- Set `k` to keep only the requested ranked matches plus nearby context. Your existing index works as is. (#578)
+
 ## 1.12.0 (2026-12-13)
 
 - Ask for whole chat messages with nearby context using `memhole --whole` or `memory_search` with `depth: "whole"`. The existing index works as is. (#577)

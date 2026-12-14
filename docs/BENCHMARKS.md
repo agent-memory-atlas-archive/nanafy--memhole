@@ -1,80 +1,80 @@
 # Benchmarks
 
-Every number memhole claims, with the method, the caveats and how to rerun it. Moved here from the
-README, word for word.
-
 ## The result
 
-Other memory systems decide what to keep the moment you say something, using an LLM at write time to
-boil your history down to "facts". memhole keeps every conversation whole, embeds the raw text,
-and decides what matters when you ask. **No generative LLM runs at write time.** The agent reading
-the results does the thinking, at query time.
+**memhole 1.13 found 888 of 896 marked messages (99.11%)** with one search per question.
+The reader answered **487/500 (97.4%)** correctly. We measure both because a reader can
+miss a fact it received or find the answer in a different message.
 
-That pays off in one big way: a search can run again. Every result carries instructions for the next
-round, and the agent keeps going until a round turns up nothing new.
-
-| | one search | the agent, following the returned instructions |
-|---|--:|--:|
-| gold evidence found, 18 hard questions | 42.1% | **98.6%** |
-
-The test used 18 hard LongMemEval questions, the ones a single search had failed. One blind agent
-answered each question. The agents called the same functions the MCP server calls. The index held
-all 500 questions, which is 246,738 turns. The method and the bias of the sample are in
-[The agentic finding](#benchmarks-honest).
-
-**The other numbers, and why there is no competitor column.** On single-shot retrieval, the whole
-published field scores within about two points. That test cannot rank anyone. The session-level table
-is [below](#head-to-head-session-level). It names the code that produced each row, because that is
-the part that differs. The [whole-message experiment](#whole-messages-on-longmemeval-s) covers all 500 questions. In the older 100-question answer test we scored **94 / 100**. **79 of those need no judge**,
-because they are exact matches. We no longer print anyone else's answer-accuracy figure next to ours.
-The only widely quoted one is from January 2025, and its own sources disagree about what it measures.
-The cleanest number needs no reader and no judge. It is retrieval recall over the 479 questions with gold evidence:
-**99.5% of the gold evidence lands in the candidate pool**. The scripts in `bench/` rerun it.
-
-The design has other benefits:
-
-- **Retroactive.** It indexes the transcripts already on your disk, so years of old sessions are
-  searchable on day one.
-- **No invented facts.** It stores the exact turn an LLM would otherwise paraphrase. The memory holds
-  only what someone wrote, and every hit zooms back to that turn.
-- **Exact strings stay exact.** A BM25 keyword lane runs beside the vector search, so error codes,
-  file paths, IDs and PR numbers match letter for letter.
-
-Tools: `memory_search`, `memory_rerank`, `memory_zoom`, `memory_about`, and eight more.
+- [One search on 500 histories](#whole-messages-on-longmemeval-s)
+- [memhole and MemPalace with follow-up searches](#native-mcp-comparison)
+- [Earlier comparison with a fixed reply budget](#one-search-per-tool-on-short-and-long-histories)
+- [Earlier tests with four tools](#four-tools-each-through-its-own-mcp-server)
 
 ## Whole messages on LongMemEval-S
 
-We tested one search per question on all 500 histories in
-[LongMemEval-S](https://github.com/xiaowu0162/LongMemEval). Each search could see only the history
-assigned to its question. The index contained 246,738 messages.
+Each [LongMemEval-S](https://github.com/xiaowu0162/LongMemEval) question has its own chat
+history. We searched only that history using the original question. Both versions used
+`depth: "whole"`, a 20 KiB limit, and the same index of 246,738 messages.
 
-| December 2026 experiment | Correct answers / 500 | All labeled messages found / 479 | Estimated archive tokens |
-|---|---:|---:|---:|
-| 20 snippets and the deep search instructions | 470 (94.0%) | 438 | 2,278,362 |
-| Whole-message prototype | 486 (97.2%) | 463 | 1,501,107 |
+| Measure | 1.12.0 | 1.13.0 |
+|---|---:|---:|
+| Marked messages returned | 878/896 | **888/896** |
+| Questions with every marked message | 463/479 | **472/479** |
+| Same measure excluding abstentions | 454/470 | **463/470** |
+| Correct answers | 484/500 | **487/500** |
+| Estimated tokens in all replies | 1,646,023 | 2,017,885 |
 
-The prototype started with 32 ranked matches, included nearby user messages and grouped whole
-turns by conversation and date. The reader got 18 more answers right and lost two it had right
-before (two-sided paired exact test, p = 0.0004). The gains came from prior assistant answers
-(49 to 56 of 56), dates (122 to 128 of 133) and questions spanning chats (121 to 124 of 133).
-Both methods got all 78 knowledge updates right.
+The new search recovered ten marked messages across nine questions without losing any marked messages.
+It returned 22.6% more tokens. We counted the compact replies with `o200k_base`, including
+metadata and an initial indexing notice in the test database. We checked all 23,540
+returned messages against the database for ID, text, speaker and date.
 
-Sonnet 5.5 answered from the supplied text without tools. The same model graded shuffled answers
-against the references with method names hidden, with Codex review of disagreements. This was
-an internal experiment on data used during development. The baseline contained the deep search
-instructions without a follow-up search or the later `since_top` feature. Counting the archive
-with `o200k_base` gives a 34.1% reduction, or 25.1% after removing the instructions from the baseline.
-These counts exclude model overhead, questions and generated answers.
+**Why 479?** Twenty-one questions have no marked messages. Counting those as automatically
+complete gives 493/500. We exclude them from evidence coverage. All 500 count for answers.
+The 30 questions that call for abstaining include nine with marked messages.
 
-**Release check.** Version 1.12 uses a fixed 20 KiB limit and keeps source paths and zoom ids.
-The prototype used each baseline reply's token budget. The 97.2% figure belongs to the prototype.
-The release code returned **878 of 896 labeled messages**. We verified the id, speaker, date and
-exact text of all 18,865 messages it sent. We count a question as complete when the reply
-contains every labeled message id. The 21 questions without labels still count for answer accuracy.
-The release found every label on **463 of 479** questions with labels. Excluding all 30 abstention
-questions as in the upstream retrieval evaluation gives **454 of 470**. Nine abstention questions
-had labels. The 500 compact replies used an estimated 1,646,023 tokens, including the first-index
-notice the scratch database still carried. We have no separate answer score for the release format.
+| Question type | 1.12.0 | 1.13.0 |
+|---|---:|---:|
+| Facts about the user | 70/70 | **70/70** |
+| Earlier assistant replies | 56/56 | **56/56** |
+| Preferences | 30/30 | 29/30 |
+| Updated facts | 77/78 | 77/78 |
+| Combining several chats | 124/133 | **127/133** |
+| Dates and elapsed time | 127/133 | **128/133** |
+| Abstention, included above | 30/30 | 29/30 |
+
+Sonnet 5.5 answered from the supplied text without tools. We paired the new answers with
+saved 1.12 answers, shuffled their order and had Sonnet grade them against the references
+with version names hidden. Seven answers improved and four regressed (two-sided paired
+sign test, p = 0.549). Five improvements had new marked evidence. All four regressions
+retained every message from the earlier reply. These questions were used during development.
+
+[Download grades and evidence counts for all 500 questions (CSV)](https://github.com/nanafy/memhole/releases/download/v1.13.0/memhole-1.13-single.csv)
+
+### What happened on the 13 misses?
+
+On **12 of the 13**, the reader had every marked message. The table summarizes our
+review of the sources and answers. We kept the original grades for every question.
+The grader returned scores only, so these observations cannot establish why it voted.
+
+| Question ID | What we found |
+|---|---|
+| `eac54add` | Search missed the first client contract. Correcting only "buisiness" to "business" retrieved it in a separate check. |
+| `gpt4_1e4a8aeb` | The reader gave the right dates, April 15 and 21, but said 21 days elapsed. Six did. |
+| `370a8ff4` | January 19 to April 10, 2023 is 81 days. The reader got that right. The key says 15 weeks. |
+| `71017277` | The question asks about jewelry. The marked gift from the aunt was a chandelier. |
+| `37f165cf` | The marked novels total 856 pages. Neither marked message places them in January or March as requested. |
+| `7405e8b1` | The reader found both discounts. Only one marked order is explicitly a first order. |
+| `6456829e` | The reader reported five tomato plants and three cucumber plants but questioned the initial count. The key says eight. |
+| `07741c45` | Two messages describe the closet rack as current storage and as a plan. The reader chose the earlier location. |
+| `gpt4_7abb270c` | A January 15 chat already mentions the lecture dated January 22 in the marked message. The reader reversed two visits. |
+| `88432d0a` | The reader counted an additional apple pie. The chat reports making it without giving the baking date. |
+| `d851d5ba` | The reader included money raised by a concert the user helped organize. The key excludes it. |
+| `09ba9854_abs` | The reader used an earlier assistant estimate for the bus fare. The key requires abstaining because the user gave no fare. |
+| `1c0ddc50` | The reader recommended history podcasts and audiobooks but also included self-improvement, which the reference discourages. |
+
+### Repeat the search
 
 To repeat the retrieval check with the same [index setup](../bench/longmemeval-index.mts),
 run `npm run bench:lme:index -- --limit all` and then
@@ -83,34 +83,128 @@ one compact reply per line. The [check](../bench/longmemeval-whole.mts) verifies
 message against the database and compares its id with the list used to track copies.
 It makes no reader or judge calls.
 
-## What makes it different
+## Native MCP comparison
 
-Most memory systems run an **LLM at write time** to turn your history into structured "facts"
-(Graphiti, mem0, PropMem and others). memhole does not:
+We ran memhole 1.13.0 against the saved MemPalace 3.12.0 results from the 1.12 test.
+Claude Code ran Sonnet 5.5 at medium effort with one native MCP server at a time.
+Both tools received the same instructions to start with one search, request whole
+messages where supported, and follow up when a fact was missing. This opts into
+memhole's whole-message search. Each tool controlled its own reply format.
 
-- **No write-time LLM.** Ingest is a local embedding pass (EmbeddingGemma-300M) that turns text into
-  vectors and interprets nothing. Nothing goes to a generative model to be indexed.
-- **The source is fixed. The index can be thrown away.** The exact text is the source of truth. The
-  vector and keyword indexes are views built from it. You can rebuild them at any time: re-chunk,
-  swap the embedding model, or add a reranker. You do not touch the data. `npm run migrate:reembed`
-  does this from `docs.text`, with a backup and a checked swap. The index records which model built
-  it and refuses to answer queries from a different one. A better retrieval method never means
-  extracting facts again. A fact-extraction system works the other way. If you change how it
-  extracts, you must run its writer LLM over your whole history again. If it threw away the source,
-  you are stuck with the old output.
-- **The caller is the reader.** There is no separate reader LLM. The agent that talks to you (Claude)
-  drives retrieval at read time: search, read, rephrase, zoom. The thinking is spent per query, only
-  where you need it, and never on everything at ingest.
+| Test | memhole 1.13.0 | MemPalace 3.12.0 | Fewer reader tokens with memhole |
+|---|---:|---:|---:|
+| Short histories | 175/180 | 173/180 | 24.4% |
+| Long histories | 170/180 | 171/180 | 33.4% |
+| 23,867 chats in one archive | 68/90 | 61/90 | 48.2% |
+| **All attempts** | 413/450 | 405/450 | 35.8% |
 
-Those are facts about the design, and they are not benchmark claims. The benchmarks below measure
-what the design buys in quality.
+We asked the same 60 questions with short histories (39 to 54 conversations) and long
+histories (461 to 485). The mixed test put all 23,867 LongMemEval-S chats into one archive.
+It used 30 questions, five shared with the 60. That makes 85 distinct questions.
+Each ran three times per history, for 450 attempts per tool. The questions had been
+used during development.
 
-## Benchmarks (honest)
+Sonnet 5.5 at low effort graded answers against the references with tool names hidden.
+Identical grading prompts reused one verdict. The paired sign test compares the number
+of correct attempts per question from zero to three. Tied questions are excluded from
+the p-value. These tests are descriptive and do not establish a general ranking.
 
-memhole reports **two** numbers on LongMemEval. It says which one is solid and which one is
-only a direction. The solid one is **retrieval recall@k of the gold evidence turns**. It grades
-retrieval: did we find the turn that supports the answer? It does not grade an end-to-end answer, so
-no reader model or judge touches it. To reproduce it:
+| History | Reader tokens | Tool reply tokens | Calls | Paired p |
+|---|---:|---:|---:|---:|
+| Short | 7,216,871 / 9,542,460 | 935,034 / 1,114,405 | 208 / 240 | 1 |
+| Long | 7,178,641 / 10,777,882 | 946,288 / 1,351,359 | 206 / 272 | 1 |
+| Mixed | 5,707,386 / 11,011,241 | 834,452 / 1,496,256 | 163 / 279 | 0.5078 |
+| Total | 20,102,898 / 31,331,583 | 2,715,774 / 3,962,020 | 577 / 791 | |
+
+After summing the three attempts for each question in each history, memhole used fewer
+reader tokens in **142 of 150 comparisons**.
+
+Each cell lists memhole first. Reader tokens include input, cache writes, cache reads
+and output over every turn. Tool reply tokens estimate the visible text with `o200k_base`.
+They are already part of the input. Both measures exclude grading. Claude Code showed
+previews for 0 memhole and 10 MemPalace replies. We counted all attempts, including
+0 failed tool requests with memhole and 4 with MemPalace. Excluding pairs with
+a failed request gives 411/446 and 404/446 correct.
+
+| Category | Short | Long | Mixed |
+|---|---:|---:|---:|
+| Updated facts | 27 vs 24 of 30 | 26 vs 24 of 30 | 6 vs 9 of 12 |
+| Across chats | 28 vs 29 of 30 | 30 vs 30 of 30 | 17 vs 10 of 24 |
+| Assistant replies | 30 vs 30 of 30 | 30 vs 30 of 30 | 9 vs 9 of 9 |
+| Preferences | 30 vs 30 of 30 | 25 vs 27 of 30 | 6 vs 6 of 9 |
+| User facts | 30 vs 30 of 30 | 30 vs 30 of 30 | 6 vs 6 of 12 |
+| Dates | 30 vs 30 of 30 | 29 vs 30 of 30 | 24 vs 21 of 24 |
+
+[Download all 900 results (CSV)](https://github.com/nanafy/memhole/releases/download/v1.13.0/memhole-1.13-native.csv). A score of 1 means correct.
+Sum the `total` column by tool for reader tokens.
+
+### Previous native results
+
+In our earlier comparison, memhole 1.12.0 scored 412/450 with 19,635,205 tokens.
+MemPalace 3.12.0 scored 405/450 with 31,331,583. The short, long and mixed scores were
+174 vs 173, 170 vs 171, and 68 vs 61. The paired accuracy differences were inconclusive.
+[Download the original 900 results (CSV)](https://github.com/nanafy/memhole/releases/download/v1.13.0/memhole-1.12-native.csv)
+
+## One search per tool on short and long histories
+
+This earlier test used memhole 1.12.0. [Download the scores (CSV)](https://github.com/nanafy/memhole/releases/download/v1.13.0/memhole-1.12-single.csv)
+
+How much of the answer can an agent get in one search? We tested memhole 1.12.0 in whole-message
+mode and MemPalace 3.12.0 on the same 60 questions, ten per category. We ran those questions
+first with 39 to 54 conversations each (LongMemEval-S) and again with 461 to 485 each (LongMemEval-M).
+These are two runs of the same questions. Only memhole ran on all 500 questions.
+
+| Measure | S / memhole | S / MemPalace | M / memhole | M / MemPalace |
+|---|---:|---:|---:|---:|
+| Correct answers | 59/60 | 55/60 | 58/60 | 43/60 |
+| Updated facts, included above | 10/10 | 10/10 | 10/10 | 6/10 |
+| All labeled conversations in original results | 60/60 | 60/60 | 59/60 | 57/60 |
+| All labeled conversations after the limit | 60/60 | 59/60 | 59/60 | 50/60 |
+| Estimated tokens sent as search results | 255,931 | 330,883 | 278,178 | 334,723 |
+| Median search time on our machine | 254 ms | 145 ms | 278 ms | 150 ms |
+
+**The budget matters.** We searched copies of existing benchmark indexes with the original
+question. memhole groups whole messages within 20 KiB. We requested 32 results from
+MemPalace's `search_memories` and kept the longest prefix of complete results that fit
+in 20 KiB of compact JSON, including metadata. The median was 15 results. We graded only
+the answers produced under this limit. A different format or a larger budget could change the gap.
+
+**A conversation can match even if the answer is missing.** As a separate check, we looked for
+the full text of each labeled message inside a single returned message or excerpt, ignoring
+whitespace differences. The 58 answerable questions have 95 such messages on each split.
+
+| Full message text found | memhole as returned | MemPalace before limit | MemPalace after limit |
+|---|---:|---:|---:|
+| Short histories | 94/95 | 82/95 | 75/95 |
+| Long histories | 89/95 | 70/95 | 59/95 |
+
+This check favors whole messages. A fragment can contain the answer, and a message split across
+two excerpts can fail the check. The 500-question test above uses message IDs instead.
+
+**How strong is the lead?** On short histories, only memhole got four questions right and
+only MemPalace got zero (two-sided exact paired test, p = 0.125). On long histories the split
+was 15 to zero (p = 0.000061). The short-history gap is inconclusive. We used the same Sonnet
+reader and grading method as above. Each question got one answer per tool per split.
+
+**Tokens and time.** We counted the search results with `o200k_base`, excluding prompts,
+questions and generated answers. Across both runs, that came to 534,109 tokens for memhole
+and 665,606 for MemPalace, a 19.8% reduction. Search times exclude indexing and model calls.
+Machine load varied, so treat timing as a measurement of these runs.
+
+The [earlier tests through MCP](#four-tools-each-through-its-own-mcp-server) allowed follow-up
+searches and used older releases. Their scores count three attempts per question.
+
+## Retrieval before the reader
+
+These earlier tests ask whether a search found the right turn or conversation.
+They use different measures from the answer tests above.
+
+<a id="benchmarks-honest"></a>
+
+### Finding the right turn
+
+The figures below measure how much of the marked evidence appears in the first five
+or ten results and anywhere in the candidate pool. To reproduce the retrieval test, run
 
 ```bash
 npm run bench:lme:index -- --limit all   # build a throwaway index from the dataset
@@ -131,57 +225,23 @@ says "I don't know", which is a different skill.
 | single-session-preference | 30 | 62.2 | 77.8 | 98.9 |
 | **overall** | **479** | **77.3** | **88.2** | **99.5** |
 
-How to read the table:
-
-- **Pool recall is about 99%.** The system almost always finds the evidence and puts it in the
-  candidate pool. The loss comes from ranking inside the top k. It is largest in the multi-session
-  and preference questions.
-- **Do not compare it with leaderboard answer-F1** (for example PropMem 0.55, Lemmalog 0.49). Those
-  scores measure a longer chain: retrieve, then an LLM reads, then a judge scores. They use other
-  splits, readers and judges. recall@k measures retrieval alone, on purpose, and the gap is large:
-  when we controlled for it once, one of our own head-to-head margins moved from 88/33 to 100/63.
-- **This is the whole split.** The old table used a 100-question subset and read
-  75.0 / 85.0 / 99.2. One category moved by up to 19 points between the two (multi-session: 65.8 on
-  the subset, 84.7 here). So a subset number was only ever a direction.
+The candidate pool includes both keyword and semantic matches before ranking.
+The biggest losses in the top ten were on preferences and multi-session questions.
 
 ### Head to head, session level
 
-Two other systems publish a comparable retrieval number. Both score **session** hit@k, not turn
-hit@k. They keep one document per session. A question counts as a hit when any gold session lands in
-the top k. This unit is easier than the table above, so it has its own table. We rescored ours on
-their unit. The script asks for 50 turns and collapses them to distinct
-sessions, because ten turns cannot give ten sessions.
+A question counts as a hit if at least one marked conversation appears in the first
+five or ten sessions. For memhole we grouped the first 50 matching turns by session.
 
-| system | hit@5 | hit@10 | n | the code that produced it |
-|---|--:|--:|--:|---|
-| **memhole** | **98.1** | **99.6** | 479 | the shipped search function |
-| MemPalace, their product | 96.3 | 97.9 | 432 | their shipped CLI, run here |
-| memhole, same 432 | **97.9** | **99.5** | 432 | the shipped search function |
-| iai-mcp, published | 96.2 | 97.8 | 500 | their engine, on its fallback entry |
-| MemPalace, published | 96.6 | — | 500 | bench-only scorer code |
-| MemPalace, published + tuned hybrid | 98.4 | — | 500 | bench-only scorer code |
+| System | Hit@5 | Hit@10 | Questions |
+|---|---:|---:|---:|
+| memhole | 98.1% | 99.6% | 479 |
+| memhole, matched subset | 97.9% | 99.5% | 432 |
+| MemPalace CLI, matched subset | 96.3% | 97.9% | 432 |
 
-Read the last column first. It is the point of the table.
-
-- **Our number comes from the function the MCP tool calls.** We use no bench-only searcher and no
-  second ranker that exists only in the test harness.
-- **MemPalace's 96.6 and 98.4 are not their product.** Both come from a benchmark scorer. Its own
-  docstring names the questions each fix was written for. The 98.4 is also a tuned hybrid, not the
-  raw setup that gives the 96.6. We ran their shipped CLI ourselves on 432 questions. It scored
-  96.3 / 97.9. We scored 97.9 / 99.5 on the same 432. At hit@10 we won 8 questions and lost 1, with
-  sign test p=0.039.
-- **Their handicap.** Their init reported `No LLM provider reachable ... Running
-  heuristics-only`. Their default embedder is `all-MiniLM-L6-v2`; ours is EmbeddingGemma. So this
-  compares two products as they ship, on one machine; it does not compare two rankers on equal terms.
-  We still owe a re-run with a local LLM running.
-- **iai-mcp's harness is honest where MemPalace's is not.** It imports the shipped engine and does
-  not reimplement one. But the published 0.962 is `retrieve.recall`. Their product reaches that path
-  only when the store is empty or its daemon is asleep. The live path is `recall_for_response`. They
-  measure the live path as a second test and publish the first.
-- **Our own caveat.** 479 of the 500 questions carry gold evidence. The other 21
-  are abstention questions that test "say I don't know". If you count all 500 as scorable, the
-  figures are 94.0 and 95.4. The 500-question row and the 432-question row use different
-  denominators. Do not swap one for the other.
+At ten sessions the matched subset favored memhole on eight questions and MemPalace on one
+(p = 0.039). MemPalace reported heuristics-only mode because its LLM was unavailable.
+It used MiniLM and memhole used EmbeddingGemma. This comparison covers those configurations.
 
 ### Four tools, each through its own MCP server
 
@@ -196,19 +256,19 @@ harness and the questions are not published, because one test is built on a deve
 | LongMemEval-S sample, 60 questions x 3 | **166** / 180 | **166** / 180 | 159 / 180 | 135 / 180 |
 | LongMemEval-M sample, 60 questions x 3 | **172** / 180 | 164 / 180 | not run | not run |
 
-**#1 by correct answers in both four-tool chat tests.** These are the November 2026 runs,
+**Highest score in both four-tool chat tests.** These are the November 2026 runs,
 before whole-message search. Neither lead over the runner-up was statistically significant
 (p = 0.146 on 23,867 chats and 0.227 on real coding sessions). The smaller LongMemEval-S
 comparison tied memhole 1.8.0 with MemPalace 3.11.0. These rankings apply only to the runs shown.
 
-Tool calls per answer (fewer is cheaper):
+Average tool calls per answer
 
 | test | memhole | MemPalace | deja-vu | agentmemory |
 |---|--:|--:|--:|--:|
 | 23,867 chats | 2.52 | 2.74 | 5.01 | 4.34 |
 | real coding sessions | 1.96 | 1.79 | 3.59 | 3.44 |
 
-- **memhole leads on LongMemEval at full size.** The row asks 60 LongMemEval questions, 10 of each
+- **Earlier LongMemEval-M sample.** The row asks 60 LongMemEval questions, 10 of each
   type, and each one has its LongMemEval-M history: 461 to 485 chats of one person. memhole is better on 6
   questions and MemPalace on 2 (p=0.289), so the lead is not significant on its own. memhole is ahead on
   changed facts (29 vs 26 of 30) and preferences (27 vs 23). MemPalace is ahead on questions spread over
@@ -235,67 +295,10 @@ Tool calls per answer (fewer is cheaper):
 - **Cost per run.** memhole is $0.082 and $0.068 on the two chat tests. deja-vu is the cheapest at
   $0.060 and $0.051.
 
-### Answer accuracy (the number hosted systems report)
+### Earlier answer tests
 
-The steps are: retrieve, then an agent answers, then a judge compares the answer with gold. Hosted
-systems report this metric. It needs a reader and a judge, so
-this section lists every confound. The score is **94/100** on a 100-question subset with equal
-weight per category:
-
-| how the pass was earned | n |
-|---|--:|
-| exact match: a number or string equals gold | 66 |
-| auto-scorer corrections: the reader was right and the crude scorer misread it | 13 |
-| preference rubric: judged by an LLM (the benchmark's own method) | 15 |
-| **correct** | **94** |
-| misses: 3 debatable-gold counts, 3 real errors | 6 |
-
-- **79 of 100 need no judge** (66 exact matches and 13 corrections). That floor alone beats the
-  published numbers of the field.
-- **There is no competitor cell here, on purpose.** This row used to show Zep's 71.2. That figure is
-  dated 2025-01-22. It used a GPT-4o reader. No newer LongMemEval number has been published since.
-  Zep's 2026 benchmarking tests embedding models. It is not a memory score. Also, three sources
-  disagree on what the companion 63.8 measures. The post's own summary calls it the GPT-4o
-  full-context baseline. This README used to call it Zep with GPT-4o-mini. A third-party write-up
-  calls it a temporal sub-task. A number we cannot pin down is not a comparison, so we removed it.
-  Zep's own **7.4-point swing from changing only the reader** is the general reason this metric is
-  not a leaderboard cell for anyone, us included.
-- **Vendor figures above about 90% are self-reported on stacks that do not match.** One controlled
-  study changes one component at a time ([MemDelta](https://arxiv.org/abs/2606.29914), LongMemEval-S,
-  n=500, GPT-4o-mini). Verbatim RAG scores **47.2%** with MiniLM embeddings and **53.4%** with a
-  cloud embedder. Full context scores 49.8%. Mem0's extraction pipeline scores **72.7 against 73.9**
-  for verbatim RAG on matched instances, at about 50 times the write cost. Changing *only the
-  embedding model* moved accuracy by +6.2 points (p=0.004). That is more than the memory design
-  moved it. Read every number, ours included, together with the reader, judge, embedder and
-  write-path cost.
-- **Write-path cost: zero LLM calls.** Ingest is one embedding pass (EmbeddingGemma-300M). It runs at
-  about 270 passages per second on one consumer GPU through llama.cpp. In the process on the CPU,
-  with no server, it runs at about 6 rows per second. A normal session indexes in seconds when it
-  closes. [Nano-Memory](https://arxiv.org/abs/2604.11628) (2026) reached the same conclusion on its
-  own: max-turn retrieval over verbatim history beats the extraction systems (Mem0, A-MEM,
-  HippoRAG 2, MemGAS) on LoCoMo and LongMemEval, with no offline construction.
-- **One command does not reproduce this number**, unlike recall above. We drove blind agents through
-  the MCP. Then we scored them with saved per-question verdicts. Read it as a direction. It is not an official score.
-
-The full method and the six named misses are in [`docs/BLOG-agentic-memory.md`](BLOG-agentic-memory.md).
-
-**What did not work.** We measured these and reverted them, so nobody needs to run them again. A
-stronger cross-encoder (`jina-v2-base`) hurt the target categories. An LLM-free multi-lane fusion
-also hurt them. A better reranker does not close the ranking gap.
-
-**The agentic finding.** Single-shot recall@k undersells a
-memory whose user is an agent. We measured the shipped system again. 18 blind agents, one per
-question, used the 500-question index and called `searchTool` and `zoomTool` from `core/tools.ts`.
-Those are the same functions the MCP server calls. **The agents found 98.6% of the gold turns, and 17
-of 18 questions were complete. Production single-shot recall@10 on the same questions and the same
-index is 42.1%.** Each question took 23.4 calls. The sample is the 18 questions that single-shot
-already failed. It is a hard subset, so the figure does not stand for the corpus as a whole. `core/deep-directive.ts:23-25`
-carries the same numbers next to the text that produces them. When Claude drives the tools, it
-rephrases, zooms, walks the timeline, and collects broadly before it judges. It then recovers
-evidence that a single shot leaves buried. We measured the hard questions three ways:
-
-1. What the agent *reports*. This undercounts.
-2. Its real *retrieval working set*. This is higher. The opt-in `MEMHOLE_TRACE` captures it.
-3. The corpus *ceiling*, which is what is reachable.
-
-The full writeup is in [`docs/BLOG-agentic-memory.md`](BLOG-agentic-memory.md).
+An earlier 100-question subset scored 94/100. A separate follow-up search test used
+18 questions selected because the first search had struggled. Agents recovered 98.6%
+of the marked turns, up from 42.1% in the first ten matches. They averaged 23.4 calls
+and found all the evidence on 17 of the 18 questions. These are selected cases.
+[See the earlier method and misses](BLOG-agentic-memory.md).

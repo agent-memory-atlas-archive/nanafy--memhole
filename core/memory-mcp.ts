@@ -178,8 +178,9 @@ server.addTool({
     depth: z.enum(["normal", "deep", "whole"]).optional().describe(
       "Use 'whole' for questions about past decisions, dates or advice. It searches transcripts once, then returns " +
       "complete messages with nearby user turns in time order. Each conversation has turns [id, role, text]. " +
-      "Omit sort and source. Here k counts ranked seeds " +
-      "(32 by default), before adding context and fitting the reply. Use memory_zoom on an omitted id. " +
+      "Omit sort and source. By default, 32 ranked matches plus user messages found by meaning " +
+      "compete for space. Set k to use only k ranked matches before adding nearby context. " +
+      "Use memory_zoom on an omitted id. " +
       "'deep' is the DEFAULT, because most real questions need more than one search — 'how many / " +
       "list all X', a preference/indirect question, or anything whose evidence is scattered across " +
       "sessions. 'deep' widens the pull AND returns a continuation directive: it does NOT finish the " +

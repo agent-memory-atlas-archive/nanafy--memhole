@@ -3,7 +3,7 @@ import * as sqliteVec from "sqlite-vec";
 import { dirname, isAbsolute } from "node:path";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { wholeReply, type WholeReply } from "./whole.ts";
-import { RERANK_TOP, hybridSearch, rerankDocs, zoom, type Hit, type SortOrder } from "./search.ts";
+import { RERANK_TOP, hybridSearch, searchWithPool, rerankDocs, zoom, type Hit, type SortOrder } from "./search.ts";
 import { MAX_POOLED, SOURCES } from "./names.mjs";
 import { scanIdentifiers } from "./about.ts";
 import { assertSchema, createIndex, hasDocs, openDb } from "./db.ts";
@@ -165,7 +165,7 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
     };
   }
   const deep = args.depth !== "normal";
-  const hits = await hybridSearch(backend, args.query, whole ? args.k ?? RERANK_TOP : depthK(args.depth, args.k), {
+  const { hits, dense } = await searchWithPool(backend, args.query, whole ? args.k ?? RERANK_TOP : depthK(args.depth, args.k), {
     source: whole ? "transcript" : args.source,
     projectKeys,
     agent,
@@ -201,7 +201,8 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
         "search again when the first index ends (memory_stats counts the rows indexed so far)",
     };
   }
-  if (whole) return wholeReply(backend, args.query, hits, gate.visible, (m) => sentBy(names, m), since, until, partial ? FIRST_INDEX_NOTE : undefined);
+  if (whole) return wholeReply(backend, args.query, hits, gate.visible, (m) => sentBy(names, m),
+    since, until, partial ? FIRST_INDEX_NOTE : undefined, args.k === undefined ? dense : []);
   const results: SearchHit[] = hits.map(shape);
   if (!deep) return results;
   const reply: DeepReply = deepResponse(results, partial ? FIRST_INDEX_NOTE : undefined);
