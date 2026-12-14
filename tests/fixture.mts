@@ -392,6 +392,51 @@ check("L1", under.index?.total === 1 && under.index.rows[0]?.text.includes("my_f
 }
 
 {
+  const sPath = join(tmpdir(), `ms-fixture-since-${process.pid}.db`);
+  for (const ext of ["", "-wal", "-shm"]) rmSync(sPath + ext, { force: true });
+  const sdb = openDb(sPath);
+  const sbe = new SqliteBackend(sdb);
+  const said = (day: string, text: string, i: number) => ({
+    source: "transcript", project: ALPHA, role: "assistant", ts: `2026-12-${day}T10:00:00.000Z`,
+    path: `fixture/since/s${i}.jsonl`, session_id: `since-${i}`, text,
+    hash: sha(`since${i}${text}`), kind: classify(text), agent: "claude", tool: null,
+  });
+  const old = "Chrome saves downloads to the old downloads folder on the closed drive.";
+  const srows = [
+    ...["01", "02", "03", "04"].map((d, i) => said(d, old, i)),
+    said("06", "You moved Chrome downloads to the inbox folder, so Chrome saves downloads there now.", 9),
+  ];
+  const sper = srows.map((r) => passagesFor(r, ["*"]));
+  sbe.writeRows(srows, sper, sper.flat().map(fakeEmbed).map((v) => Array.from(v)));
+  const moved = sdb.prepare("SELECT id FROM docs WHERE path = 'fixture/since/s9.jsonl'").pluck().get() as number;
+  const q = old;
+  const deep = await searchTool(sbe, { query: q, rerank: false }, {}, fakeEncoder);
+  const timed = await searchTool(sbe, { query: q, rerank: false, sort: "recent" }, {}, fakeEncoder);
+  const plain = await searchTool(sbe, { query: q, rerank: false, depth: "normal" }, {}, fakeEncoder);
+  const whole = await searchTool(sbe, { query: q, depth: "whole", rerank: false, since: "2026-12-05" }, {}, fakeEncoder);
+  check("S4", "whole" in whole && whole.results.length === 1 && whole.results[0].id === moved,
+    "whole search respects the time window even with only assistant matches");
+  const last = await searchTool(sbe, { query: "inbox folder moved", rerank: false, since: "2026-12-05" }, {}, fakeEncoder);
+  const large = said("07", "indigo ".repeat(3200), 10);
+  const texts = passagesFor(large, ["*"]);
+  sbe.writeRows([large], [texts], texts.map(fakeEmbed).map(v => Array.from(v)));
+  const big = await searchTool(sbe, { query: "indigo", depth: "whole", rerank: false, since: "2026-12-07" }, {}, fakeEncoder);
+  check("S5", "whole" in big && !big.results.length && big.omitted.length === 1 &&
+    sbe.getDoc(big.omitted[0])?.text === large.text, "an oversized turn keeps its zoom id without a partial quote");
+  sdb.close();
+  for (const ext of ["", "-wal", "-shm"]) rmSync(sPath + ext, { force: true });
+  const st = "depth" in deep ? deep.since_top : undefined;
+  const top = "depth" in deep ? deep.results[0] : undefined;
+  const found = !!st && top?.id !== moved && st.from === top?.ts && st.results.some((h) => h.id === moved) &&
+    st.results.every((h) => !!h.ts && h.ts > st.from) && st.note.startsWith(`Today is ${st.today}.`) && st.note.includes("what is true now");
+  const lastSt = "depth" in last ? last.since_top : undefined;
+  check("S3", found && "depth" in timed && !timed.since_top && Array.isArray(plain) &&
+    !!lastSt && lastSt.results.length === 0 && lastSt.note.includes("nothing has changed"),
+    `top ${top?.ts?.slice(0, 10)} -> since_top ${st ? st.results.map((h) => h.ts?.slice(0, 10)).join(",") : "missing"}; ` +
+    `sorted by time -> ${"depth" in timed && timed.since_top ? "a since_top" : "none"}; top is newest -> ${lastSt ? `${lastSt.results.length} later` : "missing"}`);
+}
+
+{
   const q = "alpha topic approach message";
   const codex = await hybridSearch(be, q, K, { agent: "codex" }, "relevance", false, fakeEncoder);
   const plain = await hybridSearch(be, q, K, {}, "relevance", false, fakeEncoder);

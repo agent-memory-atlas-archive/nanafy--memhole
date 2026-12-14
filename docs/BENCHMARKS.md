@@ -25,7 +25,7 @@ all 500 questions, which is 246,738 turns. The method and the bias of the sample
 **The other numbers, and why there is no competitor column.** On single-shot retrieval, the whole
 published field scores within about two points. That test cannot rank anyone. The session-level table
 is [below](#head-to-head-session-level). It names the code that produced each row, because that is
-the part that differs. On answer accuracy we score **94 / 100**. **79 of those need no judge**,
+the part that differs. The [whole-message experiment](#whole-messages-on-longmemeval-s) covers all 500 questions. In the older 100-question answer test we scored **94 / 100**. **79 of those need no judge**,
 because they are exact matches. We no longer print anyone else's answer-accuracy figure next to ours.
 The only widely quoted one is from January 2025, and its own sources disagree about what it measures.
 The cleanest number needs no reader and no judge. It is retrieval recall over the 479 questions with gold evidence:
@@ -41,6 +41,47 @@ The design has other benefits:
   file paths, IDs and PR numbers match letter for letter.
 
 Tools: `memory_search`, `memory_rerank`, `memory_zoom`, `memory_about`, and eight more.
+
+## Whole messages on LongMemEval-S
+
+We tested one search per question on all 500 histories in
+[LongMemEval-S](https://github.com/xiaowu0162/LongMemEval). Each search could see only the history
+assigned to its question. The index contained 246,738 messages.
+
+| December 2026 experiment | Correct answers / 500 | All labeled messages found / 479 | Estimated archive tokens |
+|---|---:|---:|---:|
+| 20 snippets and the deep search instructions | 470 (94.0%) | 438 | 2,278,362 |
+| Whole-message prototype | 486 (97.2%) | 463 | 1,501,107 |
+
+The prototype started with 32 ranked matches, included nearby user messages and grouped whole
+turns by conversation and date. The reader got 18 more answers right and lost two it had right
+before (two-sided paired exact test, p = 0.0004). The gains came from prior assistant answers
+(49 to 56 of 56), dates (122 to 128 of 133) and questions spanning chats (121 to 124 of 133).
+Both methods got all 78 knowledge updates right.
+
+Sonnet 5.5 answered from the supplied text without tools. The same model graded shuffled answers
+against the references with method names hidden, with Codex review of disagreements. This was
+an internal experiment on data used during development. The baseline contained the deep search
+instructions without a follow-up search or the later `since_top` feature. Counting the archive
+with `o200k_base` gives a 34.1% reduction, or 25.1% after removing the instructions from the baseline.
+These counts exclude model overhead, questions and generated answers.
+
+**Release check.** Version 1.12 uses a fixed 20 KiB limit and keeps source paths and zoom ids.
+The prototype used each baseline reply's token budget. The 97.2% figure belongs to the prototype.
+The release code returned **878 of 896 labeled messages**. We verified the id, speaker, date and
+exact text of all 18,865 messages it sent. We count a question as complete when the reply
+contains every labeled message id. The 21 questions without labels still count for answer accuracy.
+The release found every label on **463 of 479** questions with labels. Excluding all 30 abstention
+questions as in the upstream retrieval evaluation gives **454 of 470**. Nine abstention questions
+had labels. The 500 compact replies used an estimated 1,646,023 tokens, including the first-index
+notice the scratch database still carried. We have no separate answer score for the release format.
+
+To repeat the retrieval check with the same [index setup](../bench/longmemeval-index.mts),
+run `npm run bench:lme:index -- --limit all` and then
+`node --import tsx bench/longmemeval-whole.mts`. Add `--wire` after the database path to print
+one compact reply per line. The [check](../bench/longmemeval-whole.mts) verifies each returned
+message against the database and compares its id with the list used to track copies.
+It makes no reader or judge calls.
 
 ## What makes it different
 
@@ -152,7 +193,13 @@ harness and the questions are not published, because one test is built on a deve
 |---|--:|--:|--:|--:|
 | 23,867 chats, 30 questions x 3 | **56** / 90 | 41 / 90 | 43 / 90 | 36 / 90 |
 | real coding sessions, 30 questions x 3 | **80** / 90 | 73 / 90 | 64 / 90 | 68 / 90 |
-| LongMemEval at full size, 60 questions x 3 | **172** | 164 | not run | not run |
+| LongMemEval-S sample, 60 questions x 3 | **166** / 180 | **166** / 180 | 159 / 180 | 135 / 180 |
+| LongMemEval-M sample, 60 questions x 3 | **172** / 180 | 164 / 180 | not run | not run |
+
+**#1 by correct answers in both four-tool chat tests.** These are the November 2026 runs,
+before whole-message search. Neither lead over the runner-up was statistically significant
+(p = 0.146 on 23,867 chats and 0.227 on real coding sessions). The smaller LongMemEval-S
+comparison tied memhole 1.8.0 with MemPalace 3.11.0. These rankings apply only to the runs shown.
 
 Tool calls per answer (fewer is cheaper):
 
@@ -181,8 +228,9 @@ Tool calls per answer (fewer is cheaper):
   p=0.039). memhole beats agentmemory on the 23,867-chat test (11 to 2, p=0.022). The other gaps are
   inside what chance can produce.
 - **The real-sessions test is the weakest of the three.** Its sessions are one developer's Claude
-  Code history, and its questions were written for this test. Weigh the two LongMemEval rows more.
-- **Big files.** On the real sessions, MemPalace left out three files over its 500 MB limit, and
+  Code history, and its questions were written for this test. Reference answers were revised after
+  seeing memhole's answers. The 23,867-chat test was graded by hand.
+- **Big files.** On the real sessions, MemPalace left out three files over its 500 MB limit and one it could not encode, and
   agentmemory refused 347 of 3,261 chats. memhole indexed every one.
 - **Cost per run.** memhole is $0.082 and $0.068 on the two chat tests. deja-vu is the cheapest at
   $0.060 and $0.051.
@@ -190,7 +238,7 @@ Tool calls per answer (fewer is cheaper):
 ### Answer accuracy (the number hosted systems report)
 
 The steps are: retrieve, then an agent answers, then a judge compares the answer with gold. Hosted
-systems report this metric. It is the one in the banner at the top. It needs a reader and a judge, so
+systems report this metric. It needs a reader and a judge, so
 this section lists every confound. The score is **94/100** on a 100-question subset with equal
 weight per category:
 

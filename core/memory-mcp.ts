@@ -91,6 +91,10 @@ server.addTool({
     "(embeddings + BM25 keyword, RRF-fused) with a cross-encoder rerank for precision. " +
     "Set sort='recent' or 'oldest' to order the relevant hits by time instead of by score " +
     "(e.g. 'the most recent time I discussed X'); retrieval stays on-topic either way. " +
+    "A deep relevance search also returns `since_top`: today's date, the top hit's date, and the hits on the same " +
+    "topic dated after it, newest first. Read the results and since_top as a chain of decisions in date order and " +
+    "reason from it what is true now; the best match can be a fact a later turn changed, and the newest hit is not " +
+    "true just because it is newest. " +
     "Each hit's `text` is a snippet — when a hit looks relevant, pass its `id` to memory_zoom " +
     "to read the full message plus the surrounding conversation, rather than acting on the snippet. " +
     "Each hit also carries `identifiers`: the file paths, `file.ts:123` references, ticket ids and " +
@@ -171,7 +175,11 @@ server.addTool({
       "code file (measured 0.60->1.00 on a code corpus with it off). Retrieval is identical either " +
       "way; this only changes final ordering.",
     ),
-    depth: z.enum(["normal", "deep"]).optional().describe(
+    depth: z.enum(["normal", "deep", "whole"]).optional().describe(
+      "Use 'whole' for questions about past decisions, dates or advice. It searches transcripts once, then returns " +
+      "complete messages with nearby user turns in time order. Each conversation has turns [id, role, text]. " +
+      "Omit sort and source. Here k counts ranked seeds " +
+      "(32 by default), before adding context and fitting the reply. Use memory_zoom on an omitted id. " +
       "'deep' is the DEFAULT, because most real questions need more than one search — 'how many / " +
       "list all X', a preference/indirect question, or anything whose evidence is scattered across " +
       "sessions. 'deep' widens the pull AND returns a continuation directive: it does NOT finish the " +

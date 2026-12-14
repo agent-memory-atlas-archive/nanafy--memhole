@@ -250,9 +250,10 @@ export class SqliteBackend {
     return this.db.prepare("SELECT id, session_id, role, ts, path, text, kind FROM docs WHERE id = ?").get(id) as ZoomRow | undefined;
   }
 
-  sessionSeq(path: string, sessionId: string, withTools: boolean): { id: number; ts: string }[] {
+  sessionSeq(path: string, sessionId: string, withTools: boolean, chatOnly = false): { id: number; ts: string }[] {
     return this.db
-      .prepare("SELECT id, ts FROM docs WHERE path = ? AND session_id = ? AND ts IS NOT NULL AND (? OR kind <> 'tool') ORDER BY ts, id")
+      .prepare("SELECT id, ts FROM docs WHERE path = ? AND session_id = ? AND ts IS NOT NULL AND (? OR kind <> 'tool')" +
+        (chatOnly ? " AND kind = 'conversation' AND source = 'transcript'" : "") + " ORDER BY ts, id")
       .all(path, sessionId, withTools ? 1 : 0) as { id: number; ts: string }[];
   }
 

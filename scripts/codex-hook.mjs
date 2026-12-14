@@ -7,6 +7,7 @@ import { startDetachedNode, entryArgs, ENTRY_ROOT } from '../core/entries.mjs';
 import { envValue, readUserConfigOrNull } from '../core/user-config.mjs';
 import { codexContextHome, isContextInput, writeCodexContext, isMemTool } from '../core/codex-context.mjs';
 import { requestSweep } from '../core/sweep-queue.mjs';
+import { wholeTurns } from '../core/whole-turns.mjs';
 import { readHookInput } from '../core/hook-input.mjs';
 import {verifiedRuntime} from '../core/runtime.mjs';
 import {reminderDue, takeReminder} from '../core/repeat-reminder.mjs';
@@ -20,6 +21,7 @@ export function hitIds(result) {
     if (typeof result === 'string') return hitIds(JSON.parse(result));
     if (Array.isArray(result)) return result.flatMap(r => r?.type === 'text' ? hitIds(r.text) : Number.isSafeInteger(r?.id) ? [r.id] : []);
     if (result?.content) return hitIds(result.content);
+    if (result?.whole && Array.isArray(result.conversations)) return hitIds(wholeTurns(result.conversations));
     return hitIds(result?.results ?? []);
   } catch { return []; }
 }
@@ -54,7 +56,7 @@ export function handleHook(hook, { deadline: suppliedDeadline } = {}) {
   }
   if (event === 'PostToolUse') {
     entry.tool = String(hook.tool_name ?? '');
-    entry.ids = isMemTool(entry.tool) ? hitIds(hook.tool_response).slice(0,120) : [];
+    entry.ids = isMemTool(entry.tool) ? hitIds(hook.tool_response).slice(0,160) : [];
     entry.error = hook.tool_response?.isError === true;
     if (!entry.error && isMemTool(entry.tool) && /memory_private$/.test(entry.tool) && ['start','end','chat'].includes(hook.tool_input?.action)) entry.action = hook.tool_input.action;
   }

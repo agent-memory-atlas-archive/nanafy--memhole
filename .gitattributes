@@ -1,12 +1,13 @@
-# .cmd MUST stay CRLF — LF makes cmd.exe execute REM lines as commands
-*.cmd text eol=crlf
-# .vbs is Windows-only (scheduled-task hidden launcher) — keep CRLF too
-*.vbs text eol=crlf
-# source: normalize to LF in the repo, checked out native
-*.ts  text
-*.mts text
-*.mjs text
-*.json text
+# .cmd MUST stay CRLF, because LF makes cmd.exe execute REM lines as commands. The files are stored CRLF
+# and never converted, since the plugin directory refuses every eol rule but lf.
+*.cmd -text
+# .vbs is Windows-only (scheduled-task hidden launcher), stored CRLF the same way
+*.vbs -text
+# source: LF in the repo and in every checkout, so installed files match the directory's scan
+*.ts  text eol=lf
+*.mts text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
 # never touch binaries
 *.gguf binary
 *.db binary

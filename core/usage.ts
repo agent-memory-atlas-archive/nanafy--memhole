@@ -1,4 +1,4 @@
-export const SWITCHES = ["json", "all", "deep", "no-rerank", "help", "version", "yes", "private", "public", "session", "reset", "replace", "repull", "account-token", "codex-index-only", "now", "unsure", "new-only"];
+export const SWITCHES = ["json", "all", "deep", "whole", "no-rerank", "help", "version", "yes", "private", "public", "session", "reset", "replace", "repull", "account-token", "codex-index-only", "now", "unsure", "new-only"];
 export const VALUED = ["k", "project", "agent", "source", "since", "until", "sort", "before", "after", "agents", "tools", "redact-secrets", "keep-tool-days", "gpu", "gpu-above", "workspace", "data", "port", "host", "backup", "token", "name"];
 
 declare const __MEMSEARCH_VERSION__: string;
@@ -8,7 +8,7 @@ export const VERSION: string =
 export const USAGE = `usage:
   memhole <query> [--k N] [--project P] [--agent claude|codex|pi|opencode|antigravity|notes]
                   [--source memory|transcript|history|tool|document] [--since DATE] [--until DATE]
-                  [--sort relevance|recent|oldest] [--no-rerank] [--deep] [--private] [--json]
+                  [--sort relevance|recent|oldest] [--no-rerank] [--deep|--whole] [--private] [--json]
   memhole zoom <id> [--before N] [--after N] [--private | --public] [--json]
   memhole repeats [<id>...] [--after PAGE] [--all] [--private] [--json]
   memhole repeats mark <id> saved <file> | <id> dismissed|seen|clear | seen

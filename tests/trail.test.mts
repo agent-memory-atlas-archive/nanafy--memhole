@@ -51,6 +51,8 @@ const fake = (xs: number[]) => new Map(xs.map((i) => [i, `h${i}`]));
 
 ok(handedIds("memory_search", [{ id: 1 }, { id: 2 }]).join() === "1,2", "a search list hands its hits");
 ok(handedIds("memory_search", { depth: "deep", keep_going: "", results: [{ id: 3 }] }).join() === "3", "a deep search hands its results");
+ok(handedIds("memory_search", { depth: "deep", keep_going: "", results: [{ id: 3 }], since_top: { results: [{ id: 3, in_results: true }, { id: 8 }] } }).join() === "3,8",
+  "a deep search also hands the later hits it adds, and an id already in results once");
 ok(handedIds("memory_rerank", { results: [{ id: 4 }], not_found: 0 }).join() === "4", "a rerank hands its results");
 ok(handedIds("memory_zoom", { more_before: 0, more_after: 0, hint: "", turns: [{ id: 5 }, { id: 6 }] }).join() === "5,6", "a zoom hands every turn in its window");
 ok(handedIds("memory_about", { identifier: "x", index: { rows: [{ id: 7 }], total: 1, projects: [] } }).join() === "7", "about hands the index rows it quotes");

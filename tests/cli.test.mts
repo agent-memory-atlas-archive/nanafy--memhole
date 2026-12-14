@@ -17,6 +17,11 @@ ok(s.cmd === "search" && s.args.query === "how did we fix the window", "position
 ok(s.cmd === "search" && s.args.k === 5 && s.args.project === "G--x" && s.args.agent === "codex" && s.args.sort === "recent" && s.args.rerank === false && s.args.depth === "deep" && s.json, "every search flag lands");
 const eq = parseArgs(["q", "--source=memory", "--k=3", "--sort=relevance"]);
 ok(eq.cmd === "search" && eq.args.source === "memory" && eq.args.k === 3 && eq.args.sort === "relevance", "--flag=value form; relevance is an accepted sort");
+ok(parseArgs(["--whole", "hide", "42"]).cmd === "search" && parseArgs(["private", "key", "--whole"]).cmd === "search",
+  "whole search treats command names as query text");
+const wholeSearch = parseArgs(["--whole", "what did you recommend"]);
+ok(wholeSearch.cmd === "search" && wholeSearch.args.depth === "whole", "whole messages");
+ok(throws(() => parseArgs(["q", "--deep", "--whole"]), /choose/), "incompatible depths");
 const bare = parseArgs(["plain", "query"]);
 ok(bare.cmd === "search" && bare.args.k === undefined && bare.args.rerank === undefined && !bare.json, "no flags means defaults stay unset");
 const dash = parseArgs(["--", "--not-a-flag"]);

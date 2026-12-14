@@ -87,6 +87,15 @@ applyMark(be, { verb: "private", ids: [], session: false, folder: lifeDir });
 const bad = applyMark(be, { verb: "hide", ids: [999_999], session: false });
 ok(bad.refused[0]?.reason === "no row with this id" && bad.changed === 0, "an unknown id is refused and changes nothing");
 
+const whole = await searchTool(be, { query: "fence paperwork", depth: "whole", k: 1, rerank: false }, {}, fakeEncoder);
+ok("whole" in whole && whole.results.length === 2 && whole.results[0].id === pubId &&
+  whole.results[1].text === "an unrelated closing turn", "whole search skips hidden and private neighbours before counting distance");
+const windowed = await searchTool(be, { query: "fence paperwork", depth: "whole", until: "2026-08-01T10:03Z", rerank: false }, {}, fakeEncoder);
+ok("whole" in windowed && windowed.results.length === 1 && windowed.results[0].id === pubId, "the date bound applies to neighbours too");
+const incompatible = await searchTool(be, { query: "fence", depth: "whole", source: "memory" }, {}, fakeEncoder);
+const tools = await searchTool(be, { query: "fence", depth: "whole", source: "tool" }, {}, fakeEncoder);
+ok("error" in tools && tools.hint.includes("omit source"), "a whole search never suggests turning on tool indexing");
+ok("error" in incompatible, "whole search refuses a source it cannot include");
 ok(same(await ids(), [pubId]), "outside private mode only the unmarked turn is found");
 ok(same(await ids({ private: true }), [pubId, privId, sessId, lifeId]), "--private finds the private turn, session and folder, but not the hidden turn");
 process.env.CLAUDE_PROJECT_DIR = join(lifeDir, "sub");

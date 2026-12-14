@@ -34,6 +34,15 @@ README, word for word.
   before it judges which ones qualify**. Without this, an agent answers after one search. Pass
   `depth: 'normal'` for one cheap lookup. The `memhole` command is shallow unless you pass
   `--deep`, because the directive is written for an agent.
+- **Whole messages.** Try `memhole --whole "what did you recommend for backups?"` or
+  `memory_search({query: "what did you recommend for backups?", depth: "whole"})`.
+  This mode searches transcripts once. Omit `source` and `sort`. Project, agent and time filters still apply.
+  Here `k` sets the number of ranked matches to start from (32 by default). The reply favors what you
+  said, with extra room for previous answers when the question asks about advice in English.
+  It adds nearby user messages within two visible turns and sorts the selection by time.
+  MCP groups turns as `[id, role, text]` by chat and timestamp. The chat number is local to the reply.
+  The CLI JSON keeps a flat list. Use `memory_zoom` or `memhole zoom` on an id in `omitted` when a
+  selected turn could not fit the 20 KiB MCP budget. Use deep search for a broader investigation.
 - **`memory_rerank`** ranks hits from several searches against one question in one precise pass. Run
   the searches with `rerank: false`, which skips the precise model and is faster, keep the ids worth
   weighing (up to 120), and pass them with the real question. Each hit is scored on its passage
@@ -776,7 +785,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.11.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.12.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -788,7 +797,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.11.0`; `:1.11` follows the newest 1.11.x); there is
+  release's `compose.yaml` names its own image tag (`:1.12.0`; `:1.12` follows the newest 1.12.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

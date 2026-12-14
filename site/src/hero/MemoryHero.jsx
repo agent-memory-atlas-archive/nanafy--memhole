@@ -2,6 +2,7 @@ import React from 'react';
 import { UI, CAPTIONS, CITY_F, CITY_V, COL, CORN, DISK_F, DISK_V, DUST_F, DUST_V, EMBER, FOLD, GLOW_F, GLOW_V, HF, HR, KF, LENS_F, LENS_V, LF, LIFE, LR, MONS, NOTES, PULSE_F, PULSE_V, Q1, Q2, RELATED, SPARK_F, SPARK_V, STAIR, STX, TESS_F, TESS_V, THEMES, TKEYS, TLEN, TTL_T, T_F, WALL, WDN, WINDOWS, along, band, cl, fromT, lerp, sm, toLine, toT, tokens, Q3 } from './data';
 import Window from './Window';
 import { S } from './style';
+import { REPO_URL } from '../data/site';
 
 const IB_LINES = UI.install.map(c => ({ words: c.split(" ").map((w, k, a) => ({ chars: [...w].map(ch => ({ ch })), sp: k < a.length - 1 ? " " : "" })) }));
 
@@ -1224,6 +1225,7 @@ export default class MemoryHero extends React.Component {
                 <div style={S(mono + "margin-top:30px;font-size:12px;line-height:1.7;color:#8E8A83")}>
                   <div>{UI.end.work}</div>
                   <a href={UI.end.licenceUrl} style={S("color:#EDE9E2;text-decoration:underline;text-underline-offset:3px")}>{UI.end.licence}</a>
+                  <div><a href={REPO_URL} style={S("color:#EDE9E2;text-decoration:underline;text-underline-offset:3px")}>{UI.end.github}</a></div>
                 </div>
               </div>
             </div>
@@ -1259,7 +1261,8 @@ export default class MemoryHero extends React.Component {
         <header style={S("position:fixed;left:0;right:0;top:0;z-index:30;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 clamp(20px,3vw,44px);background:linear-gradient(var(--bg,#F4F2EE),transparent);pointer-events:none")}>
           <a href="#" onClick={this.rewind} style={S("display:flex;align-items:center;gap:4px;font-weight:700;font-size:20px;letter-spacing:-0.04em;color:var(--fg,#0E0D0C);pointer-events:auto")}>memhole<span style={S("display:inline-block;width:9px;height:18px;background:var(--logo,#FF8F3F)")} /></a>
           <nav style={S("display:flex;gap:clamp(14px,2.4vw,28px);font-size:14px;pointer-events:auto")}>
-            <a href="/docs/" style={S("color:var(--mut,#5F5B55)")}>{UI.nav.docs}</a>          </nav>
+            <a href="/docs/" style={S("color:var(--mut,#5F5B55)")}>{UI.nav.docs}</a>
+            <a href={REPO_URL} style={S("color:var(--mut,#5F5B55)")}>{UI.nav.github}</a>          </nav>
         </header>
       </div>
     );

@@ -39,3 +39,21 @@ export const DEEP_DIRECTIVE =
 export function deepResponse<T>(results: T[], note?: string): { depth: "deep"; keep_going: string; results: T[] } {
   return { depth: "deep", keep_going: note ? `${note}\n${DEEP_DIRECTIVE}` : DEEP_DIRECTIVE, results };
 }
+
+export const SINCE_TOP_K = 5;
+
+const DAY = 86_400_000;
+
+export function sinceTopNote(today: Date, topTs: string, count: number): string {
+  const day = today.toISOString().slice(0, 10);
+  const top = topTs.slice(0, 10);
+  const age = Math.max(0, Math.floor((today.getTime() - Date.parse(topTs)) / DAY));
+  const head = `Today is ${day}. Your top hit is from ${top}, ${age} day${age === 1 ? "" : "s"} ago.`;
+  if (count === 0) return `${head} Nothing on this topic came after it, so nothing has changed it since.`;
+  return `${head} These ${count} hit${count === 1 ? "" : "s"} on the same topic came after it, newest first; ` +
+    "in_results means the hit is already in results above. Read them with the results as a chain of decisions " +
+    "in date order, and reason from that chain what is true now: what was decided, what a later turn changed, " +
+    "and what still holds. The newest hit is not the truth because it is newest: a later turn can be a guess, a " +
+    "question, a proposal that was declined, a change that was undone, or an agent repeating an old fact. Weigh who " +
+    "said it and whether it was done or confirmed, then answer from the current state.";
+}

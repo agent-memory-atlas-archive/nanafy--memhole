@@ -276,12 +276,13 @@ ${done.text}` } : done
   on('session.compact', async ($, e, next) => {
     const ours = dropping && e.trigger === 'manual' && e.instructions === DROP_NOTE && e.agentId === undefined
     if (dropDue && !ours && e.trigger === 'precompute') return { skip: 'memhole: a forgotten copy waits to be dropped' }
-    const found = dropDue || ours ? await withoutCopies($, e.messages) : { messages: e.messages }
     if (ours) {
-      if (!found) return { skip: 'memhole: could not match the forgotten copies; the next sweep tries again' }
-      applied = found.events
-      return { messages: found.messages }
+      const dropped = await withoutCopies($, e.messages)
+      if (!dropped) return { skip: 'memhole: could not match the forgotten copies; the next sweep tries again' }
+      applied = dropped.events
+      return { messages: dropped.messages }
     }
+    const found = dropDue ? await withoutCopies($, e.messages) : undefined
     const messages = found?.messages ?? e.messages
     const instructions = compactInstructions(e.messages, e.instructions)
     return messages === e.messages && instructions === e.instructions ? next(e) : next({ ...e, messages, instructions })

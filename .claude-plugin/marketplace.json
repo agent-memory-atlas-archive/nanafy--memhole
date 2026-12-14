@@ -6,7 +6,7 @@
     {
       "name": "memhole",
       "source": "./claude/plugin",
-      "description": "Search your entire Claude Code history by meaning and keyword. Local, no LLM at write time, verbatim turns."
+      "description": "Your agent knows everything you ever did with it, with receipts. Searches every coding-agent chat on your machine."
     }
   ],
   "renames": {

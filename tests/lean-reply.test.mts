@@ -1,3 +1,5 @@
+import { hitIds } from "../scripts/codex-hook.mjs";
+import { parseHits } from "../core/compact-list.mjs";
 import { leanReply } from "../core/lean-reply.ts";
 
 let failed = 0;
@@ -31,5 +33,12 @@ check("a bare list keeps its shape", Array.isArray(bare) && bare[0].source === "
 
 const err = JSON.parse(leanReply({ error: "no project matches" }));
 check("an error passes through", err.error === "no project matches");
+
+const turns = [hit(1, "a", { chat: 1 }), hit(2, "a", { chat: 1 }), hit(3, "b", { chat: 2 })];
+const wire = leanReply({ whole: true, results: turns });
+check("Codex keeps whole ids from MCP content", hitIds({ content: [{ type: "text", text: wire }] }).join() === "1,2,3");
+check("whole results group equal times only within a chat", JSON.parse(wire).conversations.length === 2);
+check("compaction restores ids, dates, speakers and exact messages", JSON.stringify(parseHits(wire)) ===
+  JSON.stringify(turns.map(({ id, role, text, ts }) => ({ id, role, text, ts }))));
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

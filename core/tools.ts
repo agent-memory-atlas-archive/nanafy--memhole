@@ -2,7 +2,8 @@ import Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import { dirname, isAbsolute } from "node:path";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
-import { hybridSearch, rerankDocs, zoom, type SortOrder } from "./search.ts";
+import { wholeReply, type WholeReply } from "./whole.ts";
+import { RERANK_TOP, hybridSearch, rerankDocs, zoom, type Hit, type SortOrder } from "./search.ts";
 import { MAX_POOLED, SOURCES } from "./names.mjs";
 import { scanIdentifiers } from "./about.ts";
 import { assertSchema, createIndex, hasDocs, openDb } from "./db.ts";
@@ -10,7 +11,7 @@ import { resolveProjectKeys } from "./projects.ts";
 import { getConfig, readIndexSettings } from "./config.ts";
 import { SqliteBackend } from "./backend.ts";
 import type { Encoder } from "./encoder.ts";
-import { depthK, deepResponse } from "./deep-directive.ts";
+import { SINCE_TOP_K, depthK, deepResponse, sinceTopNote } from "./deep-directive.ts";
 import { settingNumber, settingText } from "./settings.ts";
 import { UNREADABLE, currentGate, makeGate, privateMode, readRules, type Gate } from "./visibility.ts";
 import { EMBED } from "./models.ts";
@@ -37,7 +38,7 @@ export type SearchArgs = {
   until?: string;
   sort?: SortOrder;
   rerank?: boolean;
-  depth?: "normal" | "deep";
+  depth?: "normal" | "deep" | "whole";
 };
 
 const DAY_MS = 86_400_000;
@@ -66,7 +67,10 @@ const FIRST_INDEX_NOTE =
   "a turn missing here may still be indexed. Search again when it ends.";
 
 export type SearchError = { error: string; requested: string; known_keys: string[]; hint: string };
-export type SearchResult = SearchHit[] | { depth: "deep"; keep_going: string; results: SearchHit[] } | SearchError;
+export type SinceTopHit = SearchHit | { id: number; ts: string | null; in_results: true };
+export type SinceTop = { from: string; today: string; note: string; results: SinceTopHit[] };
+export type DeepReply = { depth: "deep"; keep_going: string; results: SearchHit[]; since_top?: SinceTop };
+export type SearchResult = SearchHit[] | DeepReply | WholeReply | SearchError;
 
 export type RerankArgs = { query: string; ids: number[]; k?: number };
 export type RerankHit = Omit<SearchHit, "score"> & { rank: number };
@@ -134,6 +138,11 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
   if (since && until && since >= until) {
     return { error: "since is not before until", requested: `${args.since} .. ${args.until}`, known_keys: [], hint: "the window is empty; put the earlier date in since" };
   }
+  const whole = args.depth === "whole";
+  if (whole && ((args.source && args.source !== "transcript") || (args.sort && args.sort !== "relevance"))) {
+    return { error: "whole search needs transcript relevance matches", requested: args.query, known_keys: [],
+      hint: "omit source and sort for whole search, or use normal or deep for other sources and sort orders" };
+  }
   if (args.source === "tool" && !backend.laneHasPassages("tool")) {
     const { tools } = readIndexSettings();
     return {
@@ -156,8 +165,8 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
     };
   }
   const deep = args.depth !== "normal";
-  const hits = await hybridSearch(backend, args.query, depthK(args.depth, args.k), {
-    source: args.source,
+  const hits = await hybridSearch(backend, args.query, whole ? args.k ?? RERANK_TOP : depthK(args.depth, args.k), {
+    source: whole ? "transcript" : args.source,
     projectKeys,
     agent,
     since,
@@ -174,16 +183,16 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
   }
   const limit = snippetChars();
   const names = backend.machineNames();
-  const results: SearchHit[] = hits.map((h) => ({
+  const shape = (h: Hit): SearchHit => ({
     id: h.id,
     source: h.source, agent: h.agent, project: h.project, role: h.role, ts: h.ts,
     path: h.path, score: Number(h.rrf.toFixed(4)),
     identifiers: scanIdentifiers(h.text),
     text: h.text.length > limit ? h.text.slice(0, limit) + "…" : h.text,
     ...sentBy(names, h.machine),
-  }));
+  });
   const partial = backend.firstIndexPending();
-  if (partial && results.length === 0) {
+  if (partial && hits.length === 0) {
     return {
       error: "the first index has not finished",
       requested: args.query,
@@ -192,7 +201,25 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
         "search again when the first index ends (memory_stats counts the rows indexed so far)",
     };
   }
-  return deep ? deepResponse(results, partial ? FIRST_INDEX_NOTE : undefined) : results;
+  if (whole) return wholeReply(backend, args.query, hits, gate.visible, (m) => sentBy(names, m), since, until, partial ? FIRST_INDEX_NOTE : undefined);
+  const results: SearchHit[] = hits.map(shape);
+  if (!deep) return results;
+  const reply: DeepReply = deepResponse(results, partial ? FIRST_INDEX_NOTE : undefined);
+  const top = results[0]?.ts;
+  if ((args.sort ?? "relevance") === "relevance" && top) {
+    const later = await hybridSearch(backend, args.query, SINCE_TOP_K + 1, {
+      source: args.source, projectKeys, agent, since: top, until,
+      excludeProjects: gate.excludeProjects, gate: gate.visible,
+    }, "recent", false, encoder);
+    const shown = new Set(results.map((r) => r.id));
+    const after = later.filter((h) => h.id !== results[0].id && h.ts !== null && h.ts > top).slice(0, SINCE_TOP_K);
+    const today = new Date();
+    reply.since_top = {
+      from: top, today: today.toISOString().slice(0, 10), note: sinceTopNote(today, top, after.length),
+      results: after.map((h) => shown.has(h.id) ? { id: h.id, ts: h.ts, in_results: true as const } : shape(h)),
+    };
+  }
+  return reply;
 }
 
 export async function rerankTool(backend: SqliteBackend, args: RerankArgs, mode: ReadMode = {}, encoder?: Encoder): Promise<RerankResult> {

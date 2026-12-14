@@ -1,3 +1,4 @@
+import { wholeTurns } from "./whole-turns.mjs";
 import { readIndex } from "./checkpoint-facts.mjs";
 import { forgetCuts, forgottenSessions, inCut } from "./forget-list.mjs";
 import { readUserConfigOrNull } from "./user-config.mjs";
@@ -30,6 +31,9 @@ export function parseHits(content) {
   const text = Array.isArray(content) ? content.map((p) => p?.text ?? "").join("") : String(content ?? "");
   try {
     const j = JSON.parse(text);
+    if (j?.whole && Array.isArray(j.conversations)) {
+      return wholeTurns(j.conversations);
+    }
     const results = Array.isArray(j) ? j : j?.results;
     return Array.isArray(results) ? results.filter((h) => h && h.id != null) : [];
   } catch {

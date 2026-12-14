@@ -1,7 +1,7 @@
 import { INSTALL_COMMANDS } from '../data/site';
 
 export const UI = {
-  nav: { docs: "Docs" },
+  nav: { docs: "Docs", github: "GitHub" },
   hero: {
     kicker: "SEARCH FOR CLAUDE CODE, CODEX, PI AND OPENCODE",
     titleA: "Every Claude Code chat, ",
@@ -25,6 +25,7 @@ export const UI = {
     work: "At work? Free under 100 people and $1M a year. A larger company needs a paid licence.",
     licence: "Get a licence for your company",
     licenceUrl: "/docs/#companies",
+    github: "Star memhole on GitHub",
   },
   rewind: "REWIND",
   modalClose: "esc ×",

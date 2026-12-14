@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <b>Four memory tools, same 90 questions on real coding sessions. memhole got 80 right. Next best got 73.</b>
+  <b>memhole ranked #1 of four tools on our real coding sessions test. 80 correct answers in 90 runs. Next best got 73.</b>
 </p>
 
 <p align="center">
@@ -140,7 +140,13 @@ Claude Code can grep its own chat files. But grep only finds the exact words you
 
 ## The scores
 
-Every tool gets the same questions and the same model. [How we tested](docs/BENCHMARKS.md)
+We asked 30 questions three times per tool on each of two chat tests. memhole scored highest
+on both. The leads over the runners-up were within statistical uncertainty.
+[Scores, costs and limits](docs/BENCHMARKS.md#four-tools-each-through-its-own-mcp-server)
+
+**Try whole messages in 1.12.** Run `memhole --whole "what did you recommend for backups?"`
+or ask your agent to use `memory_search` with `depth: "whole"`.
+[See the 500-question test](docs/BENCHMARKS.md#whole-messages-on-longmemeval-s).
 
 <p align="center">
   <img alt="The receipts. Speed: 14 s an answer, against 145 s for Claude Code searching the same chats on its own, 10 times faster. Cost: $0.068 an answer against $0.104, 35% cheaper. The biggest index, 23,867 chats: memhole 56, deja-vu 43, MemPalace 41, agentmemory 36, out of 90, 30% more right answers than the next best. Recall at scale, 3 of 3 big tests won: 23,867 chats 56 against 43, LongMemEval-M 172 against 164, real coding chats 80 against 73" src="docs/assets/scoreboard.png" width="620">

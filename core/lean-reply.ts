@@ -32,14 +32,25 @@ function hoist(hits: Hit[]): { same: Hit; hits: Hit[] } | null {
   };
 }
 
+function conversations(hits: Hit[]) {
+  const groups = new Map<string, Hit & { turns: unknown[][] }>();
+  for (const { id, role, text, ...meta } of hits) {
+    const key = JSON.stringify([meta.chat, meta.ts]);
+    const group = groups.get(key) ?? { ...meta, turns: [] as unknown[][] };
+    group.turns.push([id, role, text]);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 export function leanReply(value: unknown): string {
   let shaped = value;
   if (value && typeof value === "object" && !Array.isArray(value) && Array.isArray((value as { results?: unknown }).results)) {
-    const v = value as { results: Hit[] };
-    const h = hoist(v.results);
-    if (h) {
-      const { results: _drop, ...rest } = v;
-      shaped = { ...rest, same_for_every_hit: h.same, results: h.hits };
+    const { results, ...rest } = value as { results: Hit[]; whole?: boolean };
+    const rows = rest.whole ? conversations(results) : results;
+    const h = hoist(rows);
+    if (h || rest.whole) {
+      shaped = { ...rest, same_for_every_hit: h?.same, [rest.whole ? "conversations" : "results"]: h?.hits ?? rows };
     }
   }
   return JSON.stringify(shaped, (key, v) => (key === "identifiers" && Array.isArray(v) && v.length === 0 ? undefined : v));

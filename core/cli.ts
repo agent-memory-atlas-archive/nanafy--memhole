@@ -140,6 +140,7 @@ export function parseArgs(argv: string[]): Cli {
   if (flags.has("version")) return { cmd: "version" };
   const json = flags.get("json") === true;
   const mode: ReadMode = { private: flags.get("private") === true };
+  if (flags.has("whole")) literal = true;
 
   if (!literal && words[0] === "zoom" && words.length === 2 && /^\d+$/.test(words[1])) {
     const args: ZoomArgs = { id: Number(words[1]) };
@@ -270,7 +271,8 @@ export function parseArgs(argv: string[]): Cli {
     args.sort = s as SearchArgs["sort"];
   }
   if (flags.get("no-rerank") === true) args.rerank = false;
-  args.depth = flags.get("deep") === true ? "deep" : "normal";
+  if (flags.has("deep") && flags.has("whole")) throw new Error("choose --deep or --whole");
+  args.depth = flags.has("whole") ? "whole" : flags.get("deep") === true ? "deep" : "normal";
   return { cmd: "search", args, json, mode };
 }
 
@@ -279,6 +281,15 @@ const quote = (text: string) => text.split("\n").map((l) => `> ${l}`).join("\n")
 export function renderSearch(query: string, res: SearchResult): string {
   if ("error" in res) {
     return `error: ${res.error}\nknown values: ${res.known_keys.join(", ") || "(none)"}\n${res.hint}`;
+  }
+  if ("whole" in res) {
+    const lines = [`# memhole: ${query}`, `${res.results.length} whole message(s)`];
+    if (res.note) lines.push(res.note);
+    for (const h of res.results) {
+      lines.push("", `## Chat ${h.chat}, id ${h.id}, ${h.ts ?? "undated"}, ${h.role}, ${h.agent}${h.machine ? `, from ${h.machine}` : ""}`, h.path, quote(h.text));
+    }
+    if (res.omitted.length) lines.push("Too large to fit. Use memhole zoom on these ids", res.omitted.join(", "));
+    return lines.join("\n");
   }
   const deep = !("length" in res);
   const hits = deep ? res.results : res;

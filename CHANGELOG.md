@@ -3,6 +3,11 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.12.0 (2026-12-13)
+
+- Ask for whole chat messages with nearby context using `memhole --whole` or `memory_search` with `depth: "whole"`. The existing index works as is. (#577)
+- A deep search now shows later messages on the same topic so you can check whether a decision changed. (#575, #576)
+
 ## 1.11.0 (2026-12-05)
 
 - **memhole works in Antigravity CLI (agy).** It reads agy chats, and `memhole hooks add antigravity` gives agy a plugin: the search tools, the last chat in that folder as each chat starts, and indexing after every reply. (#515, #516)

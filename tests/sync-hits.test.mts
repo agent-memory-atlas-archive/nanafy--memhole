@@ -42,6 +42,8 @@ const text = renderSearch(query, res);
 ok(from(turn) === "laptop" && from(own) === undefined && from(mine) === undefined && text.includes(`id ${turn} · transcript`) && /id \d+ .* · from laptop/.test(text),
   `a hit from another machine names it, in the result and in the command's output (${shown.map((h) => `${h.id}:${h.machine ?? "-"}`).join()})`);
 
+const whole = await searchTool(be, { query, depth: "whole", rerank: false }, {}, fakeEncoder);
+ok("whole" in whole && renderSearch(query, whole).includes("from laptop"), "whole search names a remote machine");
 be.close();
 rmSync(root, { recursive: true, force: true });
 console.log(failed === 0 ? "\nALL GREEN" : `\n${failed} FAILED`);

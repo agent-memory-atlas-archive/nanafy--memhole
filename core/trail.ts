@@ -17,7 +17,8 @@ export function handedIds(tool: string, res: unknown): number[] {
   if (!res || typeof res !== "object" || "error" in res) return [];
   const r = res as Obj;
   switch (tool) {
-    case "memory_search": return idsOf(Array.isArray(res) ? list(res) : list(r.results));
+    case "memory_search": return Array.isArray(res) ? idsOf(list(res))
+      : [...idsOf(list(r.results)), ...idsOf(list((r.since_top as Obj | undefined)?.results).filter((h) => !h.in_results))];
     case "memory_rerank": return idsOf(list(r.results));
     case "memory_zoom": return idsOf(list(r.turns));
     case "memory_about": return idsOf(list((r.index as Obj | undefined)?.rows));
