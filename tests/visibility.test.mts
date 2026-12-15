@@ -26,7 +26,7 @@ process.env.CLAUDE_CONFIG_DIR = join(root, "claude");
 const { runIngest } = await import("../core/ingest.ts");
 const { getConfig } = await import("../core/config.ts");
 const { projectKey } = await import("../core/harnesses.ts");
-const { openReadBackend, rerankTool, searchTool, zoomTool } = await import("../core/tools.ts");
+const { checkTool, openReadBackend, rerankTool, searchTool, zoomTool } = await import("../core/tools.ts");
 const { about } = await import("../core/about.ts");
 const { currentGate, UNREADABLE } = await import("../core/visibility.ts");
 const { applyMark } = await import("../core/mark.ts");
@@ -125,6 +125,12 @@ ok(window.includes(pubId) && !window.includes(hidId) && !window.includes(privId)
 const zAll = zoomTool(be, { id: pubId, after: 5 }, { private: true });
 ok("turns" in zAll && zAll.turns.length === 3, "in private mode the window holds the private neighbour but not the hidden one");
 
+const audit = checkTool(be, {
+  query: "How many days did I work in August?", ids: [pubId, privId, hidId, sessId, lifeId],
+  check: { draft: "Five", until: "2026-08-31", days: [{ day: 1, id: privId }] },
+});
+ok("results" in audit && audit.results?.length === 1 && audit.results[0].id === pubId && audit.not_found === 4 &&
+  audit.calendar?.rejected?.[0].why === "missing source", "a draft check cannot use a private, hidden or excluded user's turn");
 const rr = async (mode = {}) => {
   const r = await rerankTool(be, { query: "orchard", ids: [pubId, privId, hidId, lifeId] }, mode, fakeEncoder);
   return "error" in r ? r.error : `${r.results.map((h) => h.id).sort((a, b) => a - b).join()} / ${r.not_found}`;

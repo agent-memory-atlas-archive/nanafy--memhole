@@ -73,6 +73,12 @@ const names = ((await request("tools/list", {}))?.result?.tools ?? []).map((t: {
 ok([...names].sort().join() === [...TOOL_NAMES].sort().join(), `tools/list is exactly the list in core/names.mjs (${names.join(", ")})`);
 
 const stats = await callTool("memory_stats");
+const checked = await request("tools/call", { name: "memory_rerank", arguments: {
+  query: "How many days did I run in July?", ids: [31], check: { draft: "One", days: [{ day: 1, id: 31 }] },
+} });
+const audit = JSON.parse(checked.result.content[0].text);
+ok(audit.not_found === 1 && audit.calendar?.rejected[0]?.why === "missing source",
+  "the packaged server rejects a day whose source is absent from the isolated index");
 ok(stats?.total === 0 && stats?.models === "cached", `memory_stats reads this temp index (${JSON.stringify({ total: stats?.total, models: stats?.models })})`);
 
 const refresh: any = await callTool("memory_refresh", 160_000);

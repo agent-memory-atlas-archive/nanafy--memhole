@@ -102,6 +102,19 @@
   .duel tr > :first-child { text-align: left; }
   .duel tbody tr:first-child { color: var(--hot); font-weight: 600; }
   .duel footer { margin-top: 20px; }
+  .replay .headline { display: flex; gap: 36px; align-items: center; margin: 36px 0; }
+  .replay .headline b { color: var(--hot); font-size: 96px; line-height: 1; font-weight: 600; letter-spacing: -.035em; }
+  .replay .headline h3 { margin: 0; font-size: 35px; }
+  .replay .groups { display: flex; justify-content: space-between; }
+  .replay .groups h4 { margin: 0 0 12px; font-size: 16px; font-weight: 500; display: flex; justify-content: space-between; }
+  .replay .grid { display: grid; grid-template-columns: repeat(var(--cols), 12px); gap: 3px; }
+  .replay i.kept { background: var(--text); }
+  .replay i.gain { background: #e36113; border-radius: 50%; }
+  .replay i.miss { border: 2px solid var(--dim); }
+  .replay i:not(.logo i) { width: 12px; height: 12px; }
+  .replay .legend { display: flex; gap: 28px; margin: 22px 0; font-size: 16px; }
+  .replay .legend span { display: flex; align-items: center; gap: 9px; }
+  .replay footer { border-top: 1px solid #393836; padding-top: 18px; }
   .series { width: 860px; display: grid; gap: 2px; background: #0b0c0f; }
   .duel h3 { margin: 26px 0 14px; font-size: 46px; line-height: 1.06; font-weight: 600; letter-spacing: -.055em; }
   .duel p { margin: 0 0 18px; font-size: 18px; line-height: 1.4; letter-spacing: -.025em; }
@@ -135,7 +148,10 @@
   .duel .key { display: flex; align-items: center; gap: 12px; }
   .duel .key::before { content: ''; width: 10px; height: 10px; background: currentColor; }
   .duel .versus { display: grid; grid-template-columns: 135px 1fr 100px; gap: 12px; align-items: center; font-size: 20px; font-weight: 500; }
-  .duel .versus i { height: 24px; background: linear-gradient(90deg, currentColor 74%, transparent 74%) 0 0 / calc(100% / 60) 100%; }
+  .duel .versus i { display: grid; grid-template-columns: repeat(var(--total), 1fr); height: 24px; }
+  .duel .versus i span { background: currentColor; width: 74%; }
+  .duel.flips .versus { grid-template-columns: 224px 1fr 90px; margin: 16px 0; }
+  .duel.flips .lead + .versus { color: #a53700; font-weight: 700; }
   .duel .versus b { text-align: right; }
   .duel .versus + .versus { margin-top: 10px; }
 
@@ -180,7 +196,7 @@
 <section class="shot duel" data-shot="head-to-head" id="head-to-head">
   <header>
     <div class="logo">memhole<i></i></div>
-    <span class="mono">/ &nbsp; CUSTOM LONGMEMEVAL TEST</span>
+    <span class="mono">/ &nbsp; LONGMEMEVAL &nbsp; / &nbsp; 150 CASES × 3</span>
   </header>
   <div class="orbit">
     <canvas width="736" height="668" aria-hidden="true"></canvas>
@@ -193,8 +209,32 @@
     </thead>
     <tbody></tbody>
   </table>
-  <footer class="mono"><span>Best of 3 experimental runs vs. archived MemPalace</span><span>85 distinct questions</span></footer>
+  <footer class="mono"><span>Best of 4 fresh runs vs. archived MemPalace</span><span>85 distinct questions</span></footer>
 </section>
+
+<section class="shot duel replay" data-shot="replay" id="replay">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; LONGMEMEVAL &nbsp; / &nbsp; 150 CASES × 3 PASSES</span></header>
+  <div class="headline"><b>440/450</b><h3>97.78% accuracy<br>across three passes.</h3></div>
+  <div class="groups"></div>
+  <div class="legend">
+    <span><i class="kept"></i>435 stayed correct</span>
+    <span><i class="gain"></i>5 more correct</span>
+    <span><i class="miss"></i>10 missed</span>
+  </div>
+  <footer class="mono"><span>Run 4 · Saved-answer replay</span><span>85 distinct questions</span></footer>
+</section>
+<script>
+// Counts by history in docs/reader-replay.csv. Each mark represents one attempt, grouped by outcome.
+for (const [label, total, fresh, replay] of [
+  ['Short', 180, 179, 179], ['Long', 180, 178, 179], ['Mixed', 90, 78, 82],
+]) {
+  const group = document.createElement('div');
+  const squares = '<i class="kept"></i>'.repeat(fresh) + '<i class="gain"></i>'.repeat(replay - fresh)
+    + '<i class="miss"></i>'.repeat(total - replay);
+  group.innerHTML = `<h4>${label}<b>${replay}/${total}</b></h4><div class="grid" style="--cols:${total / 9}">${squares}</div>`;
+  document.querySelector('.replay .groups').append(group);
+}
+</script>
 
 <section class="shot duel podium" data-shot="accuracy">
   <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; NOVEMBER 2026 &nbsp; / &nbsp; 120 CASES &times; 3 PASSES</span></header>
@@ -224,7 +264,7 @@
 <section class="shot duel paper orange" data-shot="four-tools">
   <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; THE SCOREBOARD &nbsp; / &nbsp; CORRECT ANSWERS</span></header>
   <div class="lead"><div class="datum">436/450</div><h3>31 more right answers.<br>36% fewer reader tokens.</h3></div>
-  <div class="mono">BEST EXPERIMENTAL RUN &nbsp; / &nbsp; DECEMBER &nbsp; / &nbsp; VS. ARCHIVED MEMPALACE</div>
+  <div class="mono">LONGMEMEVAL &nbsp; / &nbsp; BEST OF 4 FRESH RUNS &nbsp; / &nbsp; VS. ARCHIVED MEMPALACE</div>
   <table class="results">
     <thead><tr><th>History</th><th>memhole</th><th>MemPalace</th></tr></thead>
     <tbody>
@@ -266,30 +306,20 @@
   <footer class="mono"><span>memhole 1.13 · 246,738 messages · Sonnet 5.5</span><span class="key proof">1 square = 1 marked message</span></footer>
 </section>
 
-<section class="shot duel paper" data-shot="decisions">
+<section class="shot duel paper flips" data-shot="decisions" id="decisions">
   <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; REAL CODING SESSIONS</span></header>
   <div class="lead"><div class="datum">21/21</div><h3>We changed our minds.<br>memhole got every reversal.</h3></div>
-  <table class="results">
-    <thead class="mono"><tr><th>SEARCH METHOD</th><th>RIGHT / 90</th><th>FLIPS / 21</th><th>AVG TIME</th><th>AVG COST</th></tr></thead>
-    <tbody>
-      <tr><td>memhole</td><td>80</td><td>21</td><td>14.3s</td><td>$0.068</td></tr>
-      <tr><td>MemPalace</td><td>73</td><td>18</td><td>13.9s</td><td>$0.066</td></tr>
-      <tr><td>agentmemory</td><td>68</td><td>21</td><td>15.8s</td><td>$0.068</td></tr>
-      <tr><td>deja-vu</td><td>64</td><td>18</td><td>37.0s</td><td>$0.051</td></tr>
-      <tr><td>Claude Code · chats</td><td>68</td><td>14</td><td>144.5s</td><td>$0.106</td></tr>
-      <tr><td>Claude Code · repo</td><td>75</td><td>21</td><td>9.6s</td><td>$0.032</td></tr>
-    </tbody>
-  </table>
-  <div class="highlights">
-    <div><b>10.1× faster</b>Average time per answer</div>
-    <div><b>36% less</b>Model cost per answer</div>
-    <div><b>12 more</b>Correct answers</div>
-  </div>
-  <footer class="mono">vs. Claude Code searching chat files · Flips regraded separately (7 × 3)</footer>
+  <div class="versus"><span>memhole</span><i></i><b>21 / 21</b></div>
+  <div class="versus"><span>MemPalace</span><i></i><b>18 / 21</b></div>
+  <div class="versus"><span>agentmemory</span><i></i><b>21 / 21</b></div>
+  <div class="versus"><span>deja-vu</span><i></i><b>18 / 21</b></div>
+  <div class="versus"><span>Claude Code · chats</span><i></i><b>14 / 21</b></div>
+  <div class="versus"><span>Claude Code · repo</span><i></i><b>21 / 21</b></div>
+  <footer class="mono">7 decisions × 3 passes · Each mark is one correct answer · Regraded separately</footer>
 </section>
 
 <section class="shot duel" data-shot="by-question">
-  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; EXPERIMENTAL RUN 2 &nbsp; / &nbsp; CUSTOM LONGMEMEVAL TEST</span></header>
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; LONGMEMEVAL &nbsp; / &nbsp; 150 CASES × 3 PASSES &nbsp; / &nbsp; RUN 2</span></header>
   <div class="lead"><div class="datum proof">71/72</div><h3>updated facts right.<br>MemPalace got 57.</h3></div>
   <p>Fewer reader tokens in every category and in 141 of 150 comparisons.</p>
   <table class="results">
@@ -303,7 +333,7 @@
       <tr><td>Past replies</td><td>68 / 69</td><td>69 / 69</td><td>11.3%</td></tr>
     </tbody>
   </table>
-  <footer class="mono">Best of 3 experimental runs vs. archived MemPalace · 85 distinct questions</footer>
+  <footer class="mono">Best of 4 fresh runs vs. archived MemPalace · 85 distinct questions</footer>
 </section>
 <section class="shot duel paper" data-shot="long-histories">
   <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; ONE SEARCH &nbsp; / &nbsp; LONGMEMEVAL-M SAMPLE</span></header>
@@ -319,7 +349,7 @@
   <footer class="mono">memhole 1.12 vs. MemPalace 3.12 · 20 KiB per reply · Same 60 questions</footer>
 </section>
 <section class="shot duel" data-shot="archive-scale">
-  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; EXPERIMENTAL RUN 2 &nbsp; / &nbsp; CUSTOM LONGMEMEVAL TEST</span></header>
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; LONGMEMEVAL &nbsp; / &nbsp; 150 CASES × 3 PASSES &nbsp; / &nbsp; RUN 2</span></header>
   <h3>23,867 chats. One index.</h3>
   <p>18 more correct answers with half the reader tokens.</p>
   <table class="results">
@@ -335,7 +365,7 @@
     <div><b>11.01M</b>MemPalace tokens</div>
     <div><b>5.56M saved</b>On the mixed archive alone</div>
   </div>
-  <footer class="mono">Best of 3 experimental runs vs. archived MemPalace · 30 mixed questions × 3</footer>
+  <footer class="mono">Best of 4 fresh runs vs. archived MemPalace · 30 mixed questions × 3</footer>
 </section>
 </div>
 
@@ -474,8 +504,9 @@ for (const row of document.querySelectorAll('.field tbody tr')) {
 }
 document.querySelector('.duel .evidence').innerHTML = '<i></i>'.repeat(896);
 for (const row of document.querySelectorAll('.versus')) {
-  const hits = parseInt(row.querySelector('b').textContent, 10);
-  row.querySelector('i').style.clipPath = 'inset(0 ' + (100 - hits / 60 * 100) + '% 0 0)';
+  const [hits, total] = row.querySelector('b').textContent.split('/').map(Number);
+  row.style.setProperty('--total', total);
+  row.querySelector('i').innerHTML = '<span></span>'.repeat(hits);
 }
 
 // The receipts: each bar's width is its value over the cell's max, so no width is typed by hand.

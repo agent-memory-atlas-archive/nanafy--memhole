@@ -3,7 +3,7 @@ import { refresh } from "./refresh.ts";
 import { about } from "./about.ts";
 import { UNREADABLE, currentGate } from "./visibility.ts";
 import { getConfig } from "./config.ts";
-import { openReadBackend, repeatsInboxDraft, repeatsInboxTool, repeatsMarkTool, repeatsTool, rerankTool, searchTool, zoomTool, type ReadMode } from "./tools.ts";
+import { checkTool, openReadBackend, repeatsInboxDraft, repeatsInboxTool, repeatsMarkTool, repeatsTool, rerankTool, searchTool, zoomTool, type ReadMode } from "./tools.ts";
 import { renderMarked, renderRepeats } from "./repeats.ts";
 import { EMBED, RERANK, onnxWeightPath } from "./models.ts";
 import { setupStatus } from "./setup.ts";
@@ -25,6 +25,7 @@ export async function runTool(tool: string, args: any, mode: ReadMode, chat?: st
     case "memory_search":
       return leanReply(trail(await searchTool(be, args, mode)));
     case "memory_rerank":
+      if (args.check) return leanReply(trail(checkTool(be, args, mode)));
       return leanReply(trail(await rerankTool(be, args, mode)));
     case "memory_zoom":
       return leanReply(trail(zoomTool(be, args, mode)));

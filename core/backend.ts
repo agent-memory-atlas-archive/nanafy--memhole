@@ -145,12 +145,13 @@ export class SqliteBackend {
     return new Map(rows.map((r) => [r.id, r.text]));
   }
 
-  hydrateDocs(ids: number[]): Map<number, DocRow> {
+  hydrateDocs(ids: number[], ownUserOnly = false): Map<number, DocRow> {
     const m = new Map<number, DocRow>();
     if (!ids.length) return m;
     const agent = hasAgentShape(this.db) ? "agent" : "'claude' AS agent";
     const rows = this.db
-      .prepare(`SELECT id, source, project, role, path, ts, text, ${agent}, ${this.machineColumn()} FROM docs WHERE id IN (${ids.map(() => "?").join(",")})`)
+      .prepare(`SELECT id, source, project, role, path, ts, text, ${agent}, ${this.machineColumn()} FROM docs
+        WHERE id IN (${ids.map(() => "?").join(",")})${ownUserOnly ? " AND " + OWN_USER : ""}`)
       .all(...ids) as DocRow[];
     for (const r of rows) m.set(r.id, r);
     return m;

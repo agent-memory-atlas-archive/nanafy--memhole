@@ -3,6 +3,12 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.17.0 (2026-12-15)
+
+- Codex and Claude Code can check a draft against dated user messages with `memory_rerank`.
+  It flags unsupported dates, competing counts and dropped names, and can find a missed goal.
+  The agent reviews the evidence. No extra model or reindex is required.
+
 ## 1.16.2 (2026-12-14)
 
 - Includes the shared memory label in the Docker build. This release ships the changes from the unpublished 1.16.1 build. (#591)

@@ -3,6 +3,7 @@ import * as sqliteVec from "sqlite-vec";
 import { dirname, isAbsolute } from "node:path";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { wholeReply, type WholeReply } from "./whole.ts";
+import { checkAnswer, type AnswerCheck } from "./answer-check.ts";
 import { RERANK_TOP, hybridSearch, searchWithPool, rerankDocs, zoom, type Hit, type SortOrder } from "./search.ts";
 import { MAX_POOLED, SOURCES } from "./names.mjs";
 import { scanIdentifiers } from "./about.ts";
@@ -47,7 +48,8 @@ const WHEN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{
 function bound(text: string, endOfDay: boolean): string | null {
   if (!WHEN.test(text)) return null;
   const day = text.slice(0, 10);
-  if (new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) return null;
+  const midnight = new Date(`${day}T00:00:00Z`);
+  if (isNaN(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== day) return null;
   const dateOnly = text.length === 10;
   const ms = Date.parse(dateOnly ? `${text}T00:00:00Z` : /Z$|[+-]\d{2}:\d{2}$/.test(text) ? text : `${text}Z`);
   if (Number.isNaN(ms)) return null;
@@ -221,6 +223,18 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
     };
   }
   return reply;
+}
+
+export function checkTool(backend: SqliteBackend, args: RerankArgs & { check: AnswerCheck }, mode: ReadMode = {}) {
+  const gate = currentGate(backend, mode.private, mode.folder, mode.publicOnly);
+  if (!gate) return { error: UNREADABLE };
+  const ids = [...new Set(args.ids)];
+  if (!ids.length || ids.length > MAX_POOLED) return { error: `pass 1 to ${MAX_POOLED} ids` };
+  const { since, until } = args.check;
+  const start = since === undefined ? undefined : bound(since, false);
+  const end = until === undefined ? new Date().toISOString() : bound(until, true);
+  if (!end || start === null || (start && start >= end)) return { error: "invalid review window" };
+  return checkAnswer(backend, args.query, ids, args.check, gate.visible, start, end);
 }
 
 export async function rerankTool(backend: SqliteBackend, args: RerankArgs, mode: ReadMode = {}, encoder?: Encoder): Promise<RerankResult> {

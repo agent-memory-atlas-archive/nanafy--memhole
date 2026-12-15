@@ -72,6 +72,40 @@ README, word for word.
 - **`memory_forget`** forgets the current chat, its last few minutes or one topic in it, for good, in Claude Code. See
   [Forgetting and private turns](#forgetting-and-private-turns).
 
+### Checking a draft
+
+Call `memory_rerank` with the original question, the relevant user message IDs and
+`check.draft`. This mode skips model ranking. It checks dated user messages locally
+and returns source IDs for the agent to verify with `memory_zoom`. No extra model is required.
+
+```json
+{
+  "query": "How many days did I race in February?",
+  "ids": [42, 57],
+  "check": {
+    "draft": "Two days.",
+    "until": "2024-03-01",
+    "days": [{"day": 28, "id": 42}, {"day": 29, "id": 57}]
+  }
+}
+```
+
+- Reuse the search's `since` and `until` bounds. A date includes that day in UTC.
+  A timestamp excludes the instant at the upper bound. The default cutoff is now.
+- For a single named month, supply one `days` entry per completed activity day.
+  The check deduplicates dates and flags missing citations, impossible dates and early reports.
+  If a date fails, it can find related reports from the cutoff day. Confirm the activity
+  happened before counting it. A ticket or a trip alone doesn't establish attendance.
+- For a disputed current count, include the competing numbers in the draft. The check can
+  flag an exact count and a compatible estimate from separate chats on the same day.
+  The agent still needs to establish whether the reports concern the same account.
+- For advice, pass a proposed `revision` to spot dropped names. Set `singleHistory` to
+  `true` only for one known user's history. This enables a search for a goal linked by
+  a shared name within the same project, agent, machine and time window.
+
+These checks recognize English phrasing and can miss paraphrases or corrections.
+An empty result leaves the draft unverified.
+
 ## How retrieval works
 
 The search runs in five steps:
@@ -823,7 +857,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.16.2 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.17.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -835,7 +869,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.16.2`; `:1.16` follows the newest 1.16.x); there is
+  release's `compose.yaml` names its own image tag (`:1.17.0`; `:1.17` follows the newest 1.17.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

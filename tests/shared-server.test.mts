@@ -63,6 +63,11 @@ try {
   ok(!/the move/.test(await zoomText(lifeId, join(root, "elsewhere"))), "a call from another folder, right after, does not");
   ok(/the move/.test(await zoomText(lifeId, join(root, "elsewhere"), true)), "a call that asks for private mode reads it");
   ok(/harbours/.test(await zoomText(pubId, join(root, "elsewhere"))), "a public turn reads from anywhere");
+  const audit = async (folder: string) => JSON.parse(await call("memory_rerank", {
+    query: "Any ideas for my move?", ids: [pubId, lifeId], check: { draft: "Try a harbour.", until: "2026-08-02" },
+  }, folder));
+  ok((await audit(lifeDir)).results.length === 2 && (await audit(join(root, "elsewhere"))).not_found === 1,
+    "draft checks on the shared server cannot carry a private source into the next workspace");
 
   const raw = (req: object) => new Promise<any>((res) => {
     const s = net.connect(endpoint());

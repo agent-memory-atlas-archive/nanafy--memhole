@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import {spawn,spawnSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,unlinkSync,writeFileSync} from 'node:fs';
@@ -83,6 +84,19 @@ try{
  const claudeInit=await claudeServer.request('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'claude-bundle-test',version:'1'}});
  assert.equal(claudeInit.result.serverInfo.version,version,'the Claude server starts `memhole mcp` from the shared copy at once');
  const claudeTools=await claudeServer.request('tools/list',{});assert.deepEqual(claudeTools.result.tools.map(t=>t.name).sort(),[...TOOL_NAMES].sort());
+ await claudeServer.request('tools/call',{name:'memory_stats',arguments:{}});
+ const db=new Database(env.MEMHOLE_DB,{fileMustExist:true});
+ const insert=db.prepare("INSERT INTO docs(source,project,role,ts,path,hash,text) VALUES('transcript','sandbox','user',?,'chat.jsonl',?,?)");
+ const ids=['2024-04-30','2024-05-05'].map(ts=>insert.run(ts+'T14:00:00.000Z',digest(ts),'I went hiking on May 3.').lastInsertRowid);
+ db.close();
+ for(const c of [connections[0],claudeServer]){
+  const args={query:'How many days did I hike in May?',ids,check:{draft:'Two days',until:'2024-06-01',days:ids.map(id=>({day:3,id}))}};
+  const response=await c.request('tools/call',{name:'memory_rerank',arguments:args,_meta:{threadId:'bundle-client-0'}});
+  const {calendar}=JSON.parse(response.result.content[0].text);
+  assert.deepEqual(calendar.candidate_days,[3]);
+  assert.deepEqual(calendar.rejected,[{day:3,id:ids[0],why:'reported before month'}]);
+ }
+ console.log('PASS both plugins check evidence through MCP');
  const shown=entry(['memhole','--version']);assert.equal(shown.stdout.trim(),version,shown.stderr);
  const config=entry(['memhole','config','--json']);assert.equal(config.status,0,config.stderr);assert(Array.isArray(JSON.parse(config.stdout).data));
  const prompt=entry(['fresh-index'],JSON.stringify({session_id:'claude-bundle',cwd:root,hook_event_name:'UserPromptSubmit',prompt:'ordinary prompt'}));

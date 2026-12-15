@@ -11,16 +11,17 @@ agentmemory 239. In December we compared memhole and MemPalace on a different te
 | What we tested | Highlight | Where to check |
 |---|---|---|
 | Four tools on the same 120 cases | memhole led all three passes, deja-vu led on token efficiency | [November results](#four-tools-each-through-its-own-mcp-server) |
-| Latest experimental reader | 432/450 vs. 405 for MemPalace | [Experimental reader](#memhole-vs-mempalace) |
+| Best fresh experimental run | 436/450 vs. 405 for MemPalace | [Four fresh runs](#memhole-vs-mempalace) |
+| Experimental replay | 440/450 after five recoveries | [Rechecked drafts](#experimental-replay) |
 | Finding the evidence in one search | 888 of 896 marked messages | [Full 500-question test](#whole-messages-on-longmemeval-s) |
 | Same space for both tools | 58/60 vs. 43 for MemPalace | [Long histories](#one-search-per-tool-on-short-and-long-histories) |
 | Remembering a change of mind | 21/21 vs. 14 for Claude Code searching chat files | [Real coding sessions](#four-tools-each-through-its-own-mcp-server) |
 
 ## memhole vs. MemPalace
 
-**432/450 in the latest run, compared with 405/450 for the archived MemPalace system.**
-Across three versions of our experimental reader, scores ranged from 430 to 436.
-The checker runs outside the plugin. [Compare both plugins without it](#native-mcp-comparison).
+**436/450 at best and 435/450 most recently, against 405/450 for the archived MemPalace system.**
+All four fresh runs paired memhole with an external answer checker.
+[Compare both plugins without it](#native-mcp-comparison).
 
 | Correct answers | Short / 180 | Long / 180 | Mixed / 90 | Total / 450 | Reader tokens |
 |---|---:|---:|---:|---:|---:|
@@ -28,14 +29,15 @@ The checker runs outside the plugin. [Compare both plugins without it](#native-m
 | memhole, run 1 | **179** | 177 | 74 | 430 | 20,066,167 |
 | **memhole, run 2** | 178 | **179** | **79** | **436** | **19,972,075** |
 | memhole, run 3 | 178 | 177 | 77 | 432 | 20,109,491 |
+| memhole, run 4 | **179** | 178 | 78 | 435 | 20,167,594 |
 
-[Download all three runs and the baseline (CSV)](reader-scores.csv).
+[Runs 1–3 and the baseline (CSV)](reader-scores.csv) · [Run 4 and its replay (CSV)](reader-replay.csv)
 Each row covers one question in one history setting. Each system gets three attempts.
 Sum its correct counts and tokens to reproduce the totals.
 
 ### Correct answers per million reader tokens
 
-**All three runs delivered at least 65% more correct answers per million reader tokens**
+**All four fresh runs delivered at least 65% more correct answers per million reader tokens**
 than the archived MemPalace run. Divide total correct answers by total reader tokens in
 millions, including tokens spent on misses. Each case pairs a question with one history.
 
@@ -45,12 +47,13 @@ millions, including tokens spent on misses. Each case pairs a question with one 
 | memhole, run 1 | 95.56% | 138/150 | 21.43 | 65.8% |
 | **memhole, run 2** | **96.89%** | **141/150** | **21.83** | **68.9%** |
 | memhole, run 3 | 96.00% | 139/150 | 21.48 | 66.2% |
+| memhole, run 4 | 96.67% | **141/150** | 21.57 | 66.9% |
 
 In run 3, memhole got **all three attempts right with fewer reader tokens** on
 **132 of 150 cases (88%)**. MemPalace did that on seven. Neither met both conditions
 on the other 11. We compared the sum of all three attempts' tokens for each case.
 
-### Inside run 2, the highest of three
+### Inside run 2, the highest of four
 
 ![Run 2 scored 436/450 against the archived 405/450. Each ray represents one attempt.](assets/head-to-head.png)
 
@@ -70,26 +73,42 @@ facts, it missed once against 15 times. Dates tied. MemPalace led by one on past
 **Checking the draft mattered.** In run 2, Sonnet got 415 answers right on its first try.
 The experimental reader checked dates, looked for missing evidence and verified calculations.
 It changed 70 answers, fixing 22 and losing one. The 436 score belongs to that combination.
-The checker runs outside the plugin. [See the original comparison without it](#native-mcp-comparison).
+[See the original comparison without it](#native-mcp-comparison).
 
 **Two separate checks.** Reusing run 2's searches and drafts with an updated checker
 scored 439/450. Starting over with that checker gave 432/450 in run 3. On 24 new synthetic
 questions written after we froze the run 3 reader, it got 24/24 both before and after
 review. MemPalace didn't take that test.
 
+### Experimental replay
+
+![Run 4 replay. 435 stayed correct, five were recovered and ten remained wrong.](assets/replay.png)
+
+**440/450 (97.78%).** The experimental checker rechecked run 4 using saved searches,
+drafts and unchanged review outputs. It preserved all 435 passes and recovered five misses.
+Two recoveries involved conflicting totals, one involved counting days and two involved
+personalized advice. Four gains came from the mixed archive and one from long histories.
+[Compare each case before and after review](reader-replay.csv).
+
+We developed these checks on the same questions. Reusing work changes the token cost,
+so the efficiency table covers fresh runs only. The plugin now offers [local checks](REFERENCE.md#checking-a-draft)
+for these cases. The agent decides how to revise the answer. We haven't measured that
+combination in a fresh run.
+
 ### How we counted
 
-- We used the [same custom LongMemEval sample](#native-mcp-comparison) throughout. Its
+- We used the [same LongMemEval sample](#native-mcp-comparison) throughout. Its
   85 distinct questions form 150 question and history pairs. We used them during development.
   Each fresh run started with new searches and answers. The reader saw no reference answers or grades.
-- We selected the highest total of three runs. MemPalace used its archived native MCP run
+- We selected the highest total of four fresh runs. MemPalace used its archived native MCP run
   without the experimental checker. This compares complete systems. It cannot isolate the
   effect of the search engine. Reader tokens include follow-ups, input, cache reads, cache
   writes and output. They exclude grading and discarded attempts.
 - In run 2, memhole won 14 distinct questions, lost four and tied 67 after grouping repeats
-  and histories. The two-sided paired sign test gave p = 0.031. The last run gave p = 0.077.
-  Treat these as exploratory results. Removing four pairs with a disabled MemPalace tool
-  left run 2 ahead 432 to 404 out of 446.
+  and histories. The two-sided paired sign test gave p = 0.031. Run 3 gave p = 0.077.
+  Run 4 won 13, lost three and tied 69 (p = 0.0213). Removing four pairs with a disabled
+  MemPalace tool left run 4 ahead 431 to 404 out of 446 (p = 0.0352). These tests are exploratory.
+  The searches covered completed archives, which can include later reports about earlier events.
 - We fixed a parser that stopped run 2 on a list response. We kept the original searches
   and verified all 450 final answers with the corrected parser. A Claude Code update during
   run 3 required rerunning 71 attempts on the original client before grading.

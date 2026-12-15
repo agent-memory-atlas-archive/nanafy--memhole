@@ -14,7 +14,7 @@ import { retrievePools, hybridSearch, zoom, sortByTime, POOL, RERANK_TOP, type H
 import { SqliteBackend } from "../core/backend.ts";
 import { resolveProjectKeys, REPO_ROOTS } from "../core/projects.ts";
 import { about } from "../core/about.ts";
-import { rerankTool, searchTool, zoomTool } from "../core/tools.ts";
+import { checkTool, rerankTool, searchTool, zoomTool } from "../core/tools.ts";
 import { leanReply } from "../core/lean-reply.ts";
 import { DEEP_DIRECTIVE } from "../core/deep-directive.ts";
 import { fakeEmbed, fakeEncoder } from "./fixture/fake-encoder.mjs";
@@ -442,6 +442,65 @@ check("L1", under.index?.total === 1 && under.index.rows[0]?.text.includes("my_f
   check("S8", "whole" in capped && capped.omitted.length > 0 && Buffer.byteLength(leanReply(capped)) <= 20 * 1024 &&
     new Set([...capped.results.map(r => r.id), ...capped.omitted]).size === crowded.length &&
     capped.results.every(r => sbe.getDoc(r.id)?.text === r.text), "extra matches respect the byte limit and keep zoom IDs");
+  const record = (i: number, ts: string, text: string, project = ALPHA) => {
+    const row = { ...said("10", text, 200 + i), role: "user", ts: ts + ":00.000Z", project };
+    const parts = passagesFor(row, ["*"]);
+    sbe.writeRows([row], [parts], parts.map(fakeEmbed).map(v => Array.from(v)));
+    return sdb.prepare("SELECT id FROM docs WHERE path = ?").pluck().get(row.path) as number;
+  };
+  const early = record(1, "2024-01-15T09:30", "I ran a race on February 12.");
+  const race = record(2, "2024-03-01T09:30", "I ran a race on the 28th and 29th of February. March 2 is next.");
+  const query = "How many days did I run a race in February?";
+  const when = { draft: "Four", until: "2024-03-01" };
+  const review = (args: Parameters<typeof checkTool>[1]) => {
+    const result = checkTool(sbe, args);
+    if ("error" in result) throw new Error(result.error);
+    return result;
+  };
+  const missed = review({ query, ids: [early], check: { ...when, days: [{ day: 12, id: early }] } });
+  check("AC1", missed.calendar?.rejected?.[0].why === "reported before month" && missed.related?.ids.join() === String(race),
+    "reject an early report and surface the cutoff day's overlooked evidence");
+  const days = [2, 28, 29, 29, 30].map(day => ({ day, id: race }));
+  const recount = review({ query, ids: [race], check: { ...when, days } });
+  check("AC2", recount.calendar?.candidate_days?.join() === "28,29" && recount.calendar.distinct === 2,
+    "count a leap day once, dropping impossible days and dates from a different month");
+  const bad = checkTool(sbe, { query, ids: [race], check: { ...when, until: "2024-13-01" } });
+  check("AC3", "error" in bad, "reject malformed dates without opening a broader window");
+  const exact = record(3, "2024-03-02T09:30", "I currently have 849 cedar seedlings.");
+  const approx = record(4, "2024-03-02T10:00", "I have about 800 cedar seedlings now.");
+  const low = record(5, "2024-03-03T11:00", "I now have 300 cedar seedlings.");
+  const total = (ids: number[]) => review({
+    query: "How many cedar seedlings do I have now?", ids,
+    check: { draft: "300. Earlier reports of 849 and 800 conflict.", until: "2024-03-05" },
+  }).counts;
+  check("AC4", total([exact, approx, low])?.conflicting.id === low && !total([exact, exact, low]),
+    "point out an exact and rounded pair in different chats without treating copies as corroboration");
+  const fixed = record(6, "2024-03-04T09:30", "Correction, the cedar seedlings were counted twice.");
+  check("AC5", !total([exact, approx, low, fixed]), "a correction blocks the count suggestion");
+  const art = record(7, "2024-03-06T09:30", "Any tips for drawing with @InkFox on SketchBook?");
+  const advice = (singleHistory: boolean, until: string, revision = "Use a pencil.") => review({
+    query: "Any ideas for my art?", ids: [art],
+    check: { draft: "Try @InkFox on SketchBook", singleHistory, until, revision },
+  });
+  const goal = "I'm trying to improve my design skills. Any advice for SketchBook?";
+  record(8, "2024-03-06T10:00", goal + " Elsewhere.", BETA);
+  const target = record(9, "2024-03-07T10:00", goal);
+  const result = advice(true, "2024-03-07");
+  check("AC6", result.possible_goal?.id === target && result.results?.some(r => r.id === target) &&
+    !advice(false, "2024-03-07").possible_goal && !advice(true, "2024-03-06").possible_goal,
+    "only look up a goal inside a single history, project and time window and include its id on the forget trail");
+  check("AC7", !!result.dropped?.names.includes("@InkFox") && !advice(false, "2024-03-07", "Try @InkFox").dropped &&
+    !advice(false, "2024-03-07", "Avoid that app.").dropped, "flag lost names unless kept or deliberately excluded");
+  record(10, "2024-03-08T10:00", "I stopped using SketchBook.");
+  check("AC8", !advice(true, "2024-03-08").possible_goal, "do not restore a goal after a reversal");
+  const travel = record(11, "2024-03-01T11:00", "I flew to the race on February 15. I missed the race on February 16.");
+  const proposed = [15, 16].map(day => ({ day, id: travel }));
+  const skipped = review({ query, ids: [travel], check: { ...when, days: proposed } });
+  check("AC9", skipped.calendar?.distinct === 0 && skipped.calendar.rejected.length === 2,
+    "travel and a missed event do not establish attendance");
+  const summary = record(12, "2024-03-01T12:00", "This session is being continued. I ran on February 18.");
+  const synthetic = review({ query, ids: [summary, moved], check: { ...when, until: "2026-12-31" } });
+  check("AC10", synthetic.not_found === 2, "a generated summary and an assistant reply are not user evidence");
   sdb.close();
   for (const ext of ["", "-wal", "-shm"]) rmSync(sPath + ext, { force: true });
   const st = "depth" in deep ? deep.since_top : undefined;
