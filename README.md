@@ -73,10 +73,15 @@ In deep search, memhole looks for later messages about the strongest match.
 Your agent can open the original turns, see who said what and check which changes
 you actually made. A newer question doesn't override an earlier decision.
 
-On seven real coding decisions that changed, memhole got the final decision right
-on all three passes. [How we graded the reversals](docs/BENCHMARKS.md#four-tools-each-through-its-own-mcp-server)
+**When the facts changed, memhole missed once. MemPalace missed 15 times.**
+We asked 13 [LongMemEval questions](docs/BENCHMARKS.md#inside-run-2-the-highest-of-four)
+across different chat histories, giving us 24 cases. We ran each case three times.
+The chart compares our best run using an experimental answer checker with MemPalace's archived run.
 
-![Decision reversals across 21 attempts. memhole 21, MemPalace 18, agentmemory 21, deja-vu 18, Claude Code searching chats 14, Claude Code reading the repository 21.](docs/assets/decisions.png)
+![LongMemEval results by question type. On updated facts, memhole answered 71 of 72 correctly and MemPalace answered 57. The memhole reader used 27.6% fewer tokens on those questions.](docs/assets/by-question.png)
+
+[In real coding chats](docs/BENCHMARKS.md#four-tools-each-through-its-own-mcp-server),
+memhole also got all seven reversed decisions right on all three passes.
 
 ## See it work
 
