@@ -348,6 +348,26 @@ for (const [label, total, fresh, replay] of [
   </div>
   <footer class="mono">memhole 1.12 vs. MemPalace 3.12 · 20 KiB per reply · Same 60 questions</footer>
 </section>
+<section class="shot duel" data-shot="native-mcp">
+  <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; NATIVE MCP &nbsp; / &nbsp; MEMHOLE 1.13 VS. MEMPALACE 3.12</span></header>
+  <div class="lead"><div class="datum proof">35.8%</div><h3>fewer reader tokens.<br>27% fewer tool calls.</h3></div>
+  <p>Same reader model, same prompt, no extra checker. Cheaper in 142 of 150 comparisons.</p>
+  <table class="results">
+    <thead class="mono"><tr><th>HISTORY</th><th>MEMHOLE</th><th>MEMPALACE</th><th>TOKENS SAVED</th></tr></thead>
+    <tbody>
+      <tr><td>All 450 attempts</td><td>413 / 450</td><td>405 / 450</td><td>35.8%</td></tr>
+      <tr><td>23,867 chats (mixed)</td><td>68 / 90</td><td>61 / 90</td><td>48.2%</td></tr>
+      <tr><td>461–485 chats (long)</td><td>170 / 180</td><td>171 / 180</td><td>33.4%</td></tr>
+      <tr><td>39–54 chats (short)</td><td>175 / 180</td><td>173 / 180</td><td>24.4%</td></tr>
+    </tbody>
+  </table>
+  <div class="highlights">
+    <div><b>20.1M vs. 31.3M</b>Reader tokens</div>
+    <div><b>577 vs. 791</b>Tool calls</div>
+    <div><b>0 vs. 4</b>Failed tool calls</div>
+  </div>
+  <footer class="mono"><span>Shipped MCP plugins · Sonnet 5.5</span><span>85 distinct LongMemEval questions × 3 passes</span></footer>
+</section>
 <section class="shot duel" data-shot="archive-scale">
   <header><div class="logo">memhole<i></i></div><span class="mono">/ &nbsp; LONGMEMEVAL &nbsp; / &nbsp; 150 CASES × 3 PASSES &nbsp; / &nbsp; RUN 2</span></header>
   <h3>23,867 chats. One index.</h3>
