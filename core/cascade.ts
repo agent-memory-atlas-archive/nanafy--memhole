@@ -85,7 +85,7 @@ export function trailCalls(be: Backend, projectsDir: string, dataDir: string, ha
     if (!ids.length) continue;
     const list = byChat.get(t.chat) ?? [];
     const alt = ids.join("|");
-    list.push({ at: Date.parse(t.ts), id: new RegExp(`"id"\\s*:\\s*(?:${alt})(?!\\d)|\\bid (?:${alt}) ·`) });
+    list.push({ at: Date.parse(t.ts), id: new RegExp(`"id"\\s*:\\s*(?:${alt})(?!\\d)|\\bid (?:${alt}) ·|^(?:${alt}) (?:\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d|no date) [\\w-]+: `, "m") });
     byChat.set(t.chat, list);
   }
   const out = new Map<string, { key: string; file: string; chat: string }>();

@@ -55,6 +55,8 @@ ok(handedIds("memory_search", { depth: "deep", keep_going: "", results: [{ id: 3
   "a deep search also hands the later hits it adds, and an id already in results once");
 ok(handedIds("memory_rerank", { results: [{ id: 4 }], not_found: 0 }).join() === "4", "a rerank hands its results");
 ok(handedIds("memory_zoom", { more_before: 0, more_after: 0, hint: "", turns: [{ id: 5 }, { id: 6 }] }).join() === "5,6", "a zoom hands every turn in its window");
+ok(handedIds("memory_zoom", { opened: [{ id: 5, turns: [{ id: 5 }] }, { id: 6, turns: [{ id: 6 }, { id: 7 }] }], not_found: [9], left_out: [8] }).join() === "5,6,7", "a zoom of several ids hands every turn it opened");
+ok(handedIds("memory_timeline", { lines: [{ id: 1 }, { id: 2 }] }).join() === "1,2", "a timeline hands every turn it lists");
 ok(handedIds("memory_about", { identifier: "x", index: { rows: [{ id: 7 }], total: 1, projects: [] } }).join() === "7", "about hands the index rows it quotes");
 ok(handedIds("memory_repeats", { list: [{ id: 8 }] }).join() === "8" && handedIds("memory_repeats", { full: [{ id: 9, members: [{ id: 10 }, { id: 11 }] }] }).join() === "10,11",
   "repeats hands a list's lead messages and a full group's members");

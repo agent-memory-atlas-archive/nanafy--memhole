@@ -6,7 +6,7 @@
     "name": "nanafy"
   },
   "repository": "https://github.com/nanafy/memhole",
-  "license": "(PolyForm-Noncommercial-1.0.0 OR PolyForm-Small-Business-1.0.0)",
+  "license": "Apache-2.0",
   "keywords": ["memory", "search", "transcripts", "rag", "sqlite"],
   "skills": ["./skills/setup", "./skills/private", "./skills/checkpoint", "./skills/save", "./skills/repeats", "./codex/skills/search"],
   "hooks": "./hooks/codex.json",

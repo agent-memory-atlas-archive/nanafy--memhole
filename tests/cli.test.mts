@@ -101,7 +101,7 @@ ok(md.includes("> line one\n> line two"), "every text line is quoted");
 ok(md.includes("memhole zoom <id>"), "render names the next hop");
 ok(!renderSearch("q", [{ ...hit, identifiers: [] }]).includes("identifiers:"), "no identifiers line when there are none");
 const deep = renderSearch("q", { depth: "deep", keep_going: "KEEP GOING", results: [hit] });
-ok(deep.includes("deep pass") && deep.indexOf("KEEP GOING") < deep.indexOf("## 1."), "deep render puts the directive before the hits");
+ok(deep.includes("deep pass") && deep.indexOf("KEEP GOING") > deep.indexOf("## 1."), "deep render puts the hits before the directive");
 const err = renderSearch("q", { error: 'no project matches "x"', requested: "x", known_keys: ["G--a", "G--b"], hint: "pick one" });
 ok(err.startsWith('error: no project matches "x"') && err.includes("G--a, G--b") && err.includes("pick one"), "project miss renders error, keys, hint");
 ok(renderSearch("q", []).includes("0 hit(s)") && !renderSearch("q", []).includes("zoom <id>"), "empty result says 0 hits and skips the next hop");

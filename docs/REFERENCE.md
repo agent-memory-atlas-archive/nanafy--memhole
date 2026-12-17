@@ -49,8 +49,12 @@ README, word for word.
   the searches with `rerank: false`, which skips the precise model and is faster, keep the ids worth
   weighing (up to 120), and pass them with the real question. Each hit is scored on its passage
   closest to the question, the way a search scores the passage that matched.
+- **`memory_timeline`** lists turns by date, one line each, up to 120 of them. Pass `queries`, 3 to 8 short
+  questions that each take a different angle, and every question gets an equal share of the lines. This
+  shows how a topic went: what was decided, dropped or reversed. Or pass `chat`, the id of any turn, to
+  read only what you typed in that chat. `project`, `agent`, `since` and `until` narrow the questions.
 - **`memory_zoom`** expands one hit into its full text plus the turns around it in that session, in
-  time order.
+  time order. Pass `ids` to open up to 10 hits in one call.
 - **`memory_about`** looks up one identifier (a file, `file.ts:127`, a ticket id, a PR such as
   `#164`). It checks the working tree, the git history, and every turn that discussed the identifier.
 - **`memory_stats`** shows what is indexed and what is only archived. Content that the harness
@@ -196,11 +200,11 @@ Code. It does what the shell hooks cannot do:
 - The tools that read, `memory_private` and `memory_repeats_mark` run without a permission prompt.
   A deny rule of yours still applies. The tools that change settings, index or forget still ask.
 - It tells the model, in every request, to call `memory_search` before it answers.
-- `memory_search`, `memory_zoom` and `memory_about` are listed up front. The model calls them without
+- `memory_search`, `memory_timeline`, `memory_zoom` and `memory_about` are listed up front. The model calls them without
   a ToolSearch step first.
 - If the conversation used them, a compaction must keep each hit's id, date and fact in its summary,
   word for word.
-- After each turn, it starts a sweep in the background. A `memory_search` waits only for a sweep that
+- After each turn, it starts a sweep in the background. A `memory_search` or a `memory_timeline` waits only for a sweep that
   still runs or a turn that is not yet swept. The earlier turns of your current session are always
   searchable. A search never waits for a sweep that already finished.
 - The footer shows `mem: indexing` while that sweep runs. It shows `mem ✓ 07:01` when the sweep
@@ -246,7 +250,7 @@ codex plugin marketplace add nanafy/memhole
 codex plugin add memhole@nanafy
 ```
 
-Codex gets 11 of the 12 tools (`memory_forget` works only in Claude Code) and six skills: setup, private, checkpoint, save, repeats
+Codex gets 12 of the 13 tools (`memory_forget` works only in Claude Code) and six skills: setup, private, checkpoint, save, repeats
 and search. Its separate `hooks/codex.json` supplies session-start history, ongoing
 indexing, compaction evidence and memory references. The automatic drafts
 and the `/memhole repeats` pane are Claude Code only. Review and trust these
@@ -437,7 +441,7 @@ you trust an empty result.
 
 ### `memhole mcp`: the tools for any other agent
 
-`memhole mcp` is the same MCP server the plugin runs, with the same 12 tools, over standard input and
+`memhole mcp` is the same MCP server the plugin runs, with the same 13 tools, over standard input and
 output. `memory_forget` answers in Claude Code, and in Antigravity through the memhole plugin. Any agent that can start an MCP server adds it as the command, with no arguments:
 
 ```bash

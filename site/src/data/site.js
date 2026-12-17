@@ -12,7 +12,6 @@ export const NAMES = {
 export const skill = (name) => `/${NAMES.plugin}:${name}`;
 
 export const REPO_URL = `https://github.com/${NAMES.repo}`;
-export const CONTACT_EMAIL = 'hello@memhole.dev';
 
 const PLUGIN_ID = `${NAMES.plugin}@${NAMES.marketplace}`;
 

@@ -26,7 +26,9 @@ process.env.CLAUDE_CONFIG_DIR = join(root, "claude");
 const { runIngest } = await import("../core/ingest.ts");
 const { getConfig } = await import("../core/config.ts");
 const { projectKey } = await import("../core/harnesses.ts");
-const { checkTool, openReadBackend, rerankTool, searchTool, zoomTool } = await import("../core/tools.ts");
+const { checkTool, openReadBackend, rerankTool, searchTool, zoomManyTool, zoomTool } = await import("../core/tools.ts");
+const { isHelperFile, mainFile } = await import("../core/backend.ts");
+const { renderTimeline, timelineTool } = await import("../core/timeline.ts");
 const { about } = await import("../core/about.ts");
 const { currentGate, UNREADABLE } = await import("../core/visibility.ts");
 const { applyMark } = await import("../core/mark.ts");
@@ -58,6 +60,9 @@ const opensAt = readFileSync(spanFile, "utf8").split("\n").filter(Boolean).map((
 mkdirSync(join(projects, pub, "S1", "subagents"), { recursive: true });
 writeFileSync(join(projects, pub, "S1", "subagents", "agent-a.jsonl"), line({ type: "user", uuid: "sub1", sessionId: "S1", isSidechain: true, timestamp: opensAt.replace(":00.000Z", ":30.000Z"), message: { role: "user", content: "a subagent prompt" } }));
 writeFileSync(join(projects, pub, "S2.jsonl"), ev("S2", "user", "orchard whole chat marked") + marker("S2", "T3", "chat", "mcp__plugin_memhole_memhole__memory_private") + marker("S2", "T4", "end", "mcp__plugin_memhole_memhole__memory_private"));
+writeFileSync(join(projects, pub, "S1", "subagents", "agent-b.jsonl"), line({ type: "user", uuid: "sub2", sessionId: "S1", isSidechain: true, timestamp: "2026-08-31T10:00:00.000Z", message: { role: "user", content: "a helper's task outside the span" } }));
+for (const f of ["twin-a", "twin-b"]) writeFileSync(join(projects, pub, `${f}.jsonl`), [1, 2].map((i) => line({ type: "user", uuid: f + i, sessionId: "twin", timestamp: `2026-08-05T10:0${i}:00.000Z`, message: { role: "user", content: `twin session remark ${f} ${i}` } })).join(""));
+writeFileSync(join(projects, pub, "S5.jsonl"), Array.from({ length: 10 }, (_, i) => line({ type: "user", uuid: `same${i}`, sessionId: "S5", timestamp: "2026-08-02T10:00:00.000Z", message: { role: "user", content: `tied message ${i}` } })).join(""));
 await runIngest({ log: () => {} });
 
 let failed = 0;
@@ -69,6 +74,7 @@ const [beforeId, opensId, insideId, afterId, chatId] = ["before the span", "open
 const markerIds = (db.prepare("SELECT id FROM docs WHERE tool LIKE '%memory_private'").all() as { id: number }[]).map((r) => r.id);
 const opensTs = (db.prepare("SELECT ts FROM docs WHERE id = ?").get(opensId) as { ts: string }).ts;
 db.close();
+const idOf2 = (like: string) => { const d = new Database(getConfig().dbPath, { readonly: true }); try { return (d.prepare("SELECT id FROM docs WHERE text LIKE ?").get(`%${like}%`) as { id: number }).id; } finally { d.close(); } };
 
 const be = openReadBackend();
 const ids = async (mode = {}, extra = {}) => {
@@ -124,6 +130,44 @@ const window = "turns" in zPub ? zPub.turns.map((t) => t.id) : [];
 ok(window.includes(pubId) && !window.includes(hidId) && !window.includes(privId) && window.length === 2, "zoom drops hidden and private neighbours from the window");
 const zAll = zoomTool(be, { id: pubId, after: 5 }, { private: true });
 ok("turns" in zAll && zAll.turns.length === 3, "in private mode the window holds the private neighbour but not the hidden one");
+
+const many = zoomManyTool(be, { ids: [pubId, privId, hidId] });
+ok("opened" in many && many.opened.length === 1 && many.opened[0].id === pubId && many.not_found.join() === [privId, hidId].join(), "opening several turns leaves out the private and the hidden one");
+
+const lineIds = async (args: object, mode = {}) => {
+  const r = await timelineTool(be, args, mode, fakeEncoder);
+  return "error" in r ? r.error : r.lines.map((l) => l.id);
+};
+ok(same(await lineIds({ queries: ["orchard", "orchard paint"] }), [pubId]) && same(await lineIds({ queries: ["orchard"] }, { private: true }), [pubId, privId, sessId, lifeId]),
+  "a timeline shows private turns only in private mode, and never a hidden one");
+const typedPub = await lineIds({ chat: pubId }), typedAll = await lineIds({ chat: pubId }, { private: true });
+ok(typedPub.length === 2 && typedPub[0] === pubId && typedAll.length === 3 && !typedPub.includes(hidId as never), "the typed messages of a chat leave out the same turns");
+ok(/no doc/.test(String(await lineIds({ chat: privId }))), "a chat named by a private turn answers as if it were not there");
+const span = await lineIds({ chat: beforeId });
+ok(JSON.stringify(span) === JSON.stringify([beforeId, afterId]), "a chat's typed messages skip a private span, the replies and the subagent's prompt");
+const paged = await timelineTool(be, { chat: afterId, lines: 1 }, { private: true }, fakeEncoder);
+ok("lines" in paged && paged.lines[0].id === afterId && paged.more_before === 2 && paged.more_after === 0, "a page of a chat holds the turn it was asked for and counts the rest");
+ok(mainFile("C:/subagents/sessions/rollout-1.jsonl") === "C:/subagents/sessions/rollout-1.jsonl" && !isHelperFile("G:/my-subagents-project/a.jsonl") &&
+  mainFile("C:/p/S1/subagents/workflows/wf_1/agent-a.jsonl") === "C:/p/S1.jsonl", "a folder named subagents does not make a chat a helper's");
+const twins = await timelineTool(be, { queries: ["twin session remark"] }, {}, fakeEncoder);
+ok("lines" in twins && twins.lines.filter((l) => l.text.includes("twin session")).length === 4 && !(twins.chats ?? []).some((c) => twins.lines.find((l) => l.id === c.id)!.text.includes("twin session")),
+  "two chats that share a session id are counted apart");
+const helperId = idOf2("task outside the span");
+const said = await timelineTool(be, { queries: ["helper's task outside the span", "before the span"] }, {}, fakeEncoder);
+ok("lines" in said && said.lines.find((l) => l.id === helperId)?.who === "agent-prompt" && said.lines.find((l) => l.id === beforeId)?.who === "user" && renderTimeline(said).includes("The user did not type it"),
+  "a task an agent wrote for its helper is not shown as the user's words");
+ok(JSON.stringify(await lineIds({ chat: helperId })) === JSON.stringify([beforeId, afterId]), "the chat of a helper's line is the chat that started it");
+const tied = Array.from({ length: 10 }, (_, i) => idOf2(`tied message ${i}`)), reached = new Set<number>();
+for (let next: number | undefined = tied[9]; next !== undefined && !reached.has(-next);) {
+  const r = await timelineTool(be, { chat: next, lines: 4 }, {}, fakeEncoder);
+  if (!("lines" in r) || !r.lines.some((l) => l.id === next)) break;
+  reached.add(-next);
+  for (const l of r.lines) reached.add(l.id);
+  next = r.more_before ? r.lines[0].id : undefined;
+}
+ok(tied.every((t) => reached.has(t)), "paging back through messages of one instant reaches every one");
+ok("chats" in said && said.chats!.every((c) => said.lines.some((l) => l.id === c.id) && c.typed > 1) && said.chats!.some((c) => c.typed === 10) && !said.chats!.some((c) => c.id === chatId),
+  "a timeline names the chats its lines come from, counting only messages this reader may see");
 
 const audit = checkTool(be, {
   query: "How many days did I work in August?", ids: [pubId, privId, hidId, sessId, lifeId],

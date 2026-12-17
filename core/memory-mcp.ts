@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { ENTRY_ROOT } from "./entries.mjs";
 import { installedVersionAt } from "./reader-fingerprint.mjs";
-import { K_MAX, MAX_POOLED, READ_TOOLS, SOURCES } from "./names.mjs";
+import { ANGLES_MAX, K_MAX, LINES_MAX, MAX_POOLED, ZOOM_MAX, READ_TOOLS, SOURCES } from "./names.mjs";
 import { VERDICTS } from "./repeat-marks.ts";
 import { OFFER_KINDS } from "./repeat-answer.ts";
 import { MARKER_TOOL } from "./visibility.ts";
@@ -107,8 +107,8 @@ server.addTool({
     "'projects I led' → search each project's real content ('customer data analysis', 'case " +
     "competition'), since the leading is often a side clause in a turn about something else.\n" +
     "  (2) 'How many / list all X' needs SEVERAL searches, not one — reformulate per sub-thread, " +
-    "memory_zoom a hit to read its session cluster (neighbours usually hold more mentions), and set " +
-    "sort='oldest'/'recent' to WALK THE TIMELINE for mentions a relevance search buries. Keep going " +
+    "memory_zoom a hit to read its session cluster (neighbours usually hold more mentions), and call " +
+    "memory_timeline with several queries for mentions a relevance search buries. Keep going " +
     "until fresh searches stop surfacing anything new; do not stop after one.\n" +
     "  (3) For a 'how many / which X' question, SEPARATE retrieval from judgment. Retrieve every " +
     "CANDIDATE broadly first — search each kind/angle of X — and decide membership only AFTER you " +
@@ -176,7 +176,7 @@ server.addTool({
       "way; this only changes final ordering.",
     ),
     depth: z.enum(["normal", "deep", "whole"]).optional().describe(
-      "Use 'whole' for questions about past decisions, dates or advice. It searches transcripts once, then returns " +
+      "Use 'whole' for questions about exact dates, totals or past advice. It searches transcripts once, then returns " +
       "complete messages with nearby user turns in time order. Each conversation has turns [id, role, text]. " +
       "Omit sort and source. By default, 32 ranked matches plus user messages found by meaning " +
       "compete for space. Set k to use only k ranked matches before adding nearby context. " +
@@ -192,6 +192,35 @@ server.addTool({
     ),
   }),
   execute: (args, context) => runIndexTool("memory_search", args, context.requestId),
+});
+
+server.addTool({
+  name: "memory_timeline",
+  annotations: READ_ONLY,
+  description:
+    "One dated line per turn, oldest first: how a topic went over time, in one call. Start here, before memory_search, " +
+    "when the question is about history: what was decided, tried, dropped or reversed, where the work stands, what " +
+    "the user wanted or worried about, every time something came up, or a short prompt such as 'check memory', " +
+    "'where were we' or 'are we drifting'. memory_search shows about 20 hits with a longer snippet each and leaves out most of " +
+    "the turns in between; this shows up to " + LINES_MAX + " turns as single lines.\n\n" +
+    "Two ways to call it:\n" +
+    "  `queries`: 3 to " + ANGLES_MAX + " short queries, each a DIFFERENT angle. Use the user's own words, the names of the parts, " +
+    "files and people involved, and what was dropped or went wrong. Every query gets an equal share of the lines, so one " +
+    "long query that holds every angle finds less. Set `project` when the topic belongs to one.\n" +
+    "  `chat`: the id of any turn. Lists only what the USER typed in that chat, so you can read their decisions, worries " +
+    "and corrections in order without the replies. Use it once a line or a hit shows which chat the topic lived in.\n\n" +
+    "Then read the lines as a chain: a later line can undo an earlier one. The text is cut, so open the turns your " +
+    "answer rests on with memory_zoom `ids`, all in one call.",
+  parameters: z.object({
+    queries: z.array(z.string().min(1)).min(1).max(ANGLES_MAX).optional().describe("Short queries, one angle each, e.g. ['rogue body rig', 'head does not fit body', 'walk animation retarget']."),
+    chat: z.number().int().optional().describe("Instead of queries: the id of any turn in the chat whose typed messages you want."),
+    project: z.string().optional().describe("With queries: only one project (e.g. 'C--code-acme')."),
+    agent: z.string().optional().describe("With queries: only one agent, as in memory_search."),
+    since: z.string().optional().describe("With queries: only turns from this date on, e.g. '2026-09-01' (UTC)."),
+    until: z.string().optional().describe("With queries: only turns before the end of this date, e.g. '2026-09-30' (UTC)."),
+    lines: z.number().int().min(10).max(LINES_MAX).optional().describe("How many lines at most (default " + LINES_MAX + "). Fewer lines leave more text on each."),
+  }),
+  execute: (args, context) => runIndexTool("memory_timeline", args, context.requestId),
 });
 
 server.addTool({
@@ -239,13 +268,17 @@ server.addTool({
     "The reply carries `more_before`/`more_after`: how many turns the session still has outside " +
     "the window. Non-zero means you are looking at a CLIPPED view, not the end of the " +
     "conversation — zoom again on the first/last id returned to keep walking. Only 0 means you " +
-    "have actually reached the edge of the session.",
+    "have actually reached the edge of the session. " +
+    "To open several hits, pass `ids` in ONE call; each comes back in `opened`, alone unless you set before or after.",
   parameters: z.object({
-    id: z.number().int().describe("The `id` of a hit from memory_search (its numeric doc id)."),
-    before: z.number().int().min(0).max(20).optional().describe("Turns to include before the hit (default 4)."),
-    after: z.number().int().min(0).max(20).optional().describe("Turns to include after the hit (default 4)."),
+    id: z.number().int().optional().describe("The `id` of a hit from memory_search (its numeric doc id)."),
+    ids: z.array(z.number().int()).min(1).max(ZOOM_MAX).optional().describe("Instead of id: up to " + ZOOM_MAX + " ids to open in one call. A reply stops near 40,000 characters and names the rest in `left_out`."),
+    before: z.number().int().min(0).max(20).optional().describe("Turns to include before the hit (default 4, or 0 with ids)."),
+    after: z.number().int().min(0).max(20).optional().describe("Turns to include after the hit (default 4, or 0 with ids)."),
   }),
-  execute: (args, context) => runIndexTool("memory_zoom", args, context.requestId),
+  execute: (args, context) => (args.id === undefined) === (args.ids === undefined)
+    ? Promise.resolve(JSON.stringify({ error: "pass id, or ids for several" }))
+    : runIndexTool("memory_zoom", args, context.requestId),
 });
 
 server.addTool({

@@ -10,7 +10,7 @@ import { scanIdentifiers } from "./about.ts";
 import { assertSchema, createIndex, hasDocs, openDb } from "./db.ts";
 import { resolveProjectKeys } from "./projects.ts";
 import { getConfig, readIndexSettings } from "./config.ts";
-import { SqliteBackend } from "./backend.ts";
+import { SqliteBackend, type Filters } from "./backend.ts";
 import type { Encoder } from "./encoder.ts";
 import { SINCE_TOP_K, depthK, deepResponse, sinceTopNote } from "./deep-directive.ts";
 import { settingNumber, settingText } from "./settings.ts";
@@ -61,10 +61,10 @@ export type SearchHit = {
   path: string; score: number; identifiers: string[]; text: string; machine?: string;
 };
 
-const sentBy = (names: Map<string, string>, machine: string | null): { machine?: string } =>
+export const sentBy = (names: Map<string, string>, machine: string | null): { machine?: string } =>
   machine === null ? {} : { machine: names.get(machine) ?? machine.slice(0, 8) };
 
-const FIRST_INDEX_NOTE =
+export const FIRST_INDEX_NOTE =
   "The first index of this machine's chats has not finished, so these hits come from part of them; " +
   "a turn missing here may still be indexed. Search again when it ends.";
 
@@ -80,6 +80,7 @@ export type RerankResult = { results: RerankHit[]; not_found: number; note?: str
 
 export type ZoomArgs = { id: number; before?: number; after?: number };
 export type ZoomTurn = { id: number; role: string | null; ts: string | null; target?: true; truncated?: true; text: string };
+export type ZoomManyResult = { opened: ({ id: number } & Exclude<ZoomResult, { error: string }>)[]; not_found: number[]; left_out: number[] } | { error: string };
 export type ZoomResult = { more_before: number; more_after: number; hint: string; turns: ZoomTurn[] } | { error: string };
 
 export function openReadBackend(): SqliteBackend {
@@ -100,9 +101,7 @@ export function openReadBackend(): SqliteBackend {
   return new SqliteBackend(db);
 }
 
-export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode: ReadMode = {}, encoder?: Encoder): Promise<SearchResult> {
-  const gate = currentGate(backend, mode.private, mode.folder);
-  if (!gate) return { error: UNREADABLE, requested: args.query, known_keys: [], hint: "fix the JSON in config.json (memhole config shows its path)" };
+export function searchFilters(backend: SqliteBackend, args: Pick<SearchArgs, "project" | "agent" | "since" | "until">, gate: Gate): Filters | SearchError {
   let projectKeys: string[] | undefined;
   if (args.project) {
     const shown = backend.distinctProjects().filter((p) => !gate.excludeProjects.includes(p));
@@ -140,6 +139,14 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
   if (since && until && since >= until) {
     return { error: "since is not before until", requested: `${args.since} .. ${args.until}`, known_keys: [], hint: "the window is empty; put the earlier date in since" };
   }
+  return { projectKeys, agent, since, until, excludeProjects: gate.excludeProjects, gate: gate.visible };
+}
+
+export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode: ReadMode = {}, encoder?: Encoder): Promise<SearchResult> {
+  const gate = currentGate(backend, mode.private, mode.folder);
+  if (!gate) return { error: UNREADABLE, requested: args.query, known_keys: [], hint: "fix the JSON in config.json (memhole config shows its path)" };
+  const filters = searchFilters(backend, args, gate);
+  if ("error" in filters) return filters;
   const whole = args.depth === "whole";
   if (whole && ((args.source && args.source !== "transcript") || (args.sort && args.sort !== "relevance"))) {
     return { error: "whole search needs transcript relevance matches", requested: args.query, known_keys: [],
@@ -168,13 +175,7 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
   }
   const deep = args.depth !== "normal";
   const { hits, dense } = await searchWithPool(backend, args.query, whole ? args.k ?? RERANK_TOP : depthK(args.depth, args.k), {
-    source: whole ? "transcript" : args.source,
-    projectKeys,
-    agent,
-    since,
-    until,
-    excludeProjects: gate.excludeProjects,
-    gate: gate.visible,
+    ...filters, source: whole ? "transcript" : args.source,
   }, args.sort ?? "relevance", args.rerank ?? true, encoder);
   const trace = settingText("tracePath");
   if (trace) {
@@ -204,21 +205,20 @@ export async function searchTool(backend: SqliteBackend, args: SearchArgs, mode:
     };
   }
   if (whole) return wholeReply(backend, args.query, hits, gate.visible, (m) => sentBy(names, m),
-    since, until, partial ? FIRST_INDEX_NOTE : undefined, args.k === undefined ? dense : []);
+    filters.since, filters.until, partial ? FIRST_INDEX_NOTE : undefined, args.k === undefined ? dense : []);
   const results: SearchHit[] = hits.map(shape);
   if (!deep) return results;
   const reply: DeepReply = deepResponse(results, partial ? FIRST_INDEX_NOTE : undefined);
   const top = results[0]?.ts;
   if ((args.sort ?? "relevance") === "relevance" && top) {
     const later = await hybridSearch(backend, args.query, SINCE_TOP_K + 1, {
-      source: args.source, projectKeys, agent, since: top, until,
-      excludeProjects: gate.excludeProjects, gate: gate.visible,
+      ...filters, source: args.source, since: top,
     }, "recent", false, encoder);
     const shown = new Set(results.map((r) => r.id));
     const after = later.filter((h) => h.id !== results[0].id && h.ts !== null && h.ts > top).slice(0, SINCE_TOP_K);
     const today = new Date();
     reply.since_top = {
-      from: top, today: today.toISOString().slice(0, 10), note: sinceTopNote(today, top, after.length),
+      from: top, today: today.toISOString().slice(0, 10), note: sinceTopNote(today, top, after.length, filters.until),
       results: after.map((h) => shown.has(h.id) ? { id: h.id, ts: h.ts, in_results: true as const } : shape(h)),
     };
   }
@@ -275,6 +275,26 @@ export function zoomTool(backend: SqliteBackend, args: ZoomArgs, mode: ReadMode 
       : "complete session — nothing outside this window",
     turns,
   };
+}
+
+const ZOOM_MANY_CHARS = 40_000;
+
+export function zoomManyTool(backend: SqliteBackend, args: { ids: number[]; before?: number; after?: number }, mode: ReadMode = {}): ZoomManyResult {
+  const opened: Exclude<ZoomManyResult, { error: string }>["opened"] = [], not_found: number[] = [], left_out: number[] = [];
+  let used = 0;
+  for (const id of new Set(args.ids)) {
+    const res = zoomTool(backend, { id, before: args.before ?? 0, after: args.after ?? 0 }, mode);
+    if ("error" in res) {
+      if (res.error === UNREADABLE) return res;
+      not_found.push(id);
+      continue;
+    }
+    const size = res.turns.reduce((sum, t) => sum + t.text.length, 0);
+    if (opened.length && used + size > ZOOM_MANY_CHARS) { left_out.push(id); continue; }
+    used += size;
+    opened.push({ id, ...res });
+  }
+  return { opened, not_found, left_out };
 }
 
 export type RepeatsArgs = { ids?: number[]; after?: string; all?: boolean };

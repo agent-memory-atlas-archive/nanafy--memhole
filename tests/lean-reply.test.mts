@@ -1,6 +1,6 @@
 import { hitIds } from "../scripts/codex-hook.mjs";
 import { parseHits } from "../core/compact-list.mjs";
-import { leanReply } from "../core/lean-reply.ts";
+import { REPLY_MAX, fittedReply, leanReply } from "../core/lean-reply.ts";
 
 let failed = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if (!ok) failed++; };
@@ -20,6 +20,19 @@ check("every hit's text is unchanged", out.results.map((h: { text: string }) => 
 check("an empty identifier list goes, a full one stays", !("identifiers" in out.results[0]) && out.results[1].identifiers[0] === "core/x.ts");
 check("the advice and other fields stay", out.keep_going === "advice" && out.depth === "deep" && out.results[0].score === 0.03);
 check("no indenting", !leanReply(deep).includes("\n"));
+
+check("the hits come before the advice, with and without shared fields",
+  [deep, { ...deep, results: [hit(1, "a.jsonl")] }].every((r) => leanReply(r).indexOf('"results"') < leanReply(r).indexOf("advice")));
+
+const long = Array.from({ length: 30 }, (_, i) => hit(i, `${i}.jsonl`, { text: '"'.repeat(i % 2 ? 1200 : 40) }));
+const big = { ...deep, results: long, since_top: { from: "", today: "", note: "", results: long.slice(0, 5) } };
+const fitted = fittedReply(big), back = JSON.parse(fitted);
+check("the sample is over the limit before the cut", leanReply({ ...big, results: [...long, ...long] }).length > REPLY_MAX);
+const twice = fittedReply({ ...big, results: [...long, ...long] }), hits = JSON.parse(twice).results;
+check("a long reply is cut under the limit and keeps every hit", twice.length <= REPLY_MAX && twice.length > REPLY_MAX - 500 && hits.length === 60);
+check("only the long texts lose words", hits[0].text.length === 40 && hits[1].text.endsWith("…") && hits[1].text.length < 1200);
+check("a long bare list is cut too", fittedReply([...long, ...long]).length <= REPLY_MAX && JSON.parse(fittedReply([...long, ...long])).length === 60);
+check("a reply under the limit is untouched", fitted === leanReply(big) && back.results[1].text.length === 1200);
 
 const mixed = JSON.parse(leanReply({ results: [hit(1, "a.jsonl"), hit(2, "b.jsonl", { source: "tool" })], not_found: 0 }));
 check("a field that differs stays on each hit", mixed.results[0].source === "transcript" && mixed.results[1].source === "tool"

@@ -28,9 +28,9 @@ function packRuntime(stage, out) {
  const lock=json(join(root,'package-lock.json'));
  lock.packages['']={name:pkg.name,version:pkg.version,license:pkg.license,engines:pkg.engines,dependencies:pkg.dependencies};
  write(join(stage,'npm-shrinkwrap.json'),lock);
- for(const path of ['dist','vendor','skills','LICENSE','LICENSES'])cpSync(join(root,path),join(stage,path),{recursive:true});
+ for(const path of ['dist','vendor','skills','LICENSE','NOTICE'])cpSync(join(root,path),join(stage,path),{recursive:true});
  for(const path of files(stage)){
-  if(/\.(mjs|json|md|txt)$|(?:^|\/)LICENSE$/.test(path))lf(join(stage,path));
+  if(/\.(mjs|json|md|txt)$|(?:^|\/)(LICENSE|NOTICE)$/.test(path))lf(join(stage,path));
   chmodSync(join(stage,path),0o644);
  }
  const hashes=Object.fromEntries(files(stage).map(path=>{

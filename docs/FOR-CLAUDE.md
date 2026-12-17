@@ -47,6 +47,8 @@ hand, remove those entries first or every hook runs twice.
 ## 5. How to DRIVE the tools — this is the point
 Memory is a **chain, not a menu**. Every result hands you the next call. Never stop at the first hit.
 
+- `memory_timeline(queries)` → start here for history: what was decided, dropped or reversed. One dated line per
+  turn for several angles at once; `chat` lists what the user typed in one chat.
 - `memory_search(query)` → ranked hits, each with an `id` and `identifiers`.
   - Snippets are truncated for display. **Never act on a snippet** when the decision matters.
   - `memory_zoom(id)` → the full untruncated message + the turns around it, in time order.

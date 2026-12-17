@@ -53,6 +53,37 @@ const compacted = join(root, "compacted.jsonl");
 writeFileSync(compacted, call("toolu_a", "parser work", [kept, gone, hidden]) + call("toolu_b", searched, [gone]));
 const listed = hook("compact-hits", { transcript_path: compacted, source: "compact" });
 ok(listed.includes(kept) && !listed.includes("flowerpot") && !listed.includes("Sunday"), "after a compaction, a deleted hit and a hidden one are left out");
+const { projectKey } = await import("../core/harnesses.ts");
+const folder = join(root, "proj-life");
+for (const [how, priv] of [["turn", { turns: [rowOf(kept).hash] }], ["chat", { sessions: [S] }], ["project", { projects: ["PROJ-A"] }]] as const) {
+  writeFileSync(join(root, "config.json"), JSON.stringify({ index: {}, private: priv }));
+  const text = hook("compact-hits", { transcript_path: compacted, source: "compact" });
+  ok(text.includes(`id ${rowOf(kept).id} `) && !text.includes(kept), `after a compaction, a hit of a private ${how} is listed without its text`);
+}
+writeFileSync(join(root, "config.json"), JSON.stringify({ index: {}, private: { folders: [folder] }, aliasPairs: [[projectKey(folder), "proj-a"]] }));
+ok(!hook("compact-hits", { transcript_path: compacted, source: "compact" }).includes(kept), "nor the text of a private folder's hit, under the name the folder had before");
+writeFileSync(join(root, "config.json"), JSON.stringify({ index: {} }));
+const mixed = (tid: string, hits: object[]) => line({ type: "assistant", message: { content: [{ type: "tool_use", id: tid, name: "mcp__x__memory_search", input: { query: "private words" } }] } }) +
+  line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: tid, content: JSON.stringify(hits) }] } });
+const listOf = (rows: string) => { writeFileSync(join(root, "mixed.jsonl"), rows); return hook("compact-hits", { transcript_path: join(root, "mixed.jsonl"), source: "compact" }); };
+const keptHit = { id: rowOf(kept).id, role: "user", ts: "2026-08-01", text: kept };
+const open = listOf(mixed("toolu_m1", [keptHit]));
+ok(open.includes(kept) && !open.includes("private words"), "a search is listed by its hits and never by what it asked");
+writeFileSync(join(root, "config.json"), JSON.stringify({ index: {}, hidden: [rowOf(hidden).hash] }));
+const half = listOf(mixed("toolu_m2", [keptHit, { id: rowOf(hidden).id, role: "user", ts: "2026-08-01", text: hidden }, ...[1, 2, 3, 4].map(() => keptHit)]));
+ok(half.includes(kept) && !half.includes("Sunday"), "a hidden hit beside a public one leaves the public one listed");
+const reused = listOf(mixed("toolu_m3", [{ ...keptHit, text: gone }]) + mixed("toolu_m4", [{ ...keptHit, ts: "2026-07-01", text: gone }]));
+ok(!reused.includes("flowerpot") && reused.split(`id ${rowOf(kept).id} `).length === 2, "a deleted turn's text stays gone when a later row takes its id, and a row of another day is not listed");
+writeFileSync(join(proj, `${NEXT}.jsonl`), line({ type: "user", uuid: id(8), sessionId: NEXT, timestamp: "2026-08-02T10:00:00.000Z", message: { role: "user", content: "a gift for Sam" } }) +
+  line({ type: "assistant", uuid: id(9), sessionId: NEXT, timestamp: "2026-08-02T10:01:00.000Z", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_p", name: "mcp__plugin_memhole_memhole__memory_private", input: { action: "start" } }] } }) +
+  line({ type: "user", uuid: id(7), sessionId: NEXT, timestamp: "2026-08-02T10:01:01.000Z", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_p", content: "marked" }] } }));
+await runIngest({ log: () => {} });
+const spanBe = makeBackend(), gift = spanBe.sessionRows(NEXT)[0].id;
+spanBe.close();
+writeFileSync(join(root, "span.jsonl"), line({ type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_s", name: "mcp__x__memory_search", input: { query: "gift" } }] } }) +
+  line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_s", content: JSON.stringify([{ id: gift, role: "user", ts: "2026-08-02", text: "a gift for Sam" }]) }] } }));
+const spanned = hook("compact-hits", { transcript_path: join(root, "span.jsonl"), source: "compact" });
+ok(spanned.includes(`id ${gift} `) && !spanned.includes("Sam") && !spanned.includes('"gift"'), "nor the text or the query of a chat that went private");
 ok(!listed.includes(searched), "a search whose hits are all deleted is left out with its words");
 for (const f of ["index.db", "index.db-wal", "index.db-shm"]) if (existsSync(join(root, f))) renameSync(join(root, f), join(root, `${f}.away`));
 writeFileSync(join(root, "index.db"), "not an index");

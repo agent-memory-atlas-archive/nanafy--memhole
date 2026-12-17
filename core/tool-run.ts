@@ -3,11 +3,12 @@ import { refresh } from "./refresh.ts";
 import { about } from "./about.ts";
 import { UNREADABLE, currentGate } from "./visibility.ts";
 import { getConfig } from "./config.ts";
-import { checkTool, openReadBackend, repeatsInboxDraft, repeatsInboxTool, repeatsMarkTool, repeatsTool, rerankTool, searchTool, zoomTool, type ReadMode } from "./tools.ts";
+import { checkTool, openReadBackend, repeatsInboxDraft, repeatsInboxTool, repeatsMarkTool, repeatsTool, rerankTool, searchTool, zoomManyTool, zoomTool, type ReadMode } from "./tools.ts";
+import { renderTimeline, timelineTool } from "./timeline.ts";
 import { renderMarked, renderRepeats } from "./repeats.ts";
 import { EMBED, RERANK, onnxWeightPath } from "./models.ts";
 import { setupStatus } from "./setup.ts";
-import { leanReply } from "./lean-reply.ts";
+import { fittedReply, leanReply } from "./lean-reply.ts";
 import { settingText } from "./settings.ts";
 import { configHome, readUserConfig } from "./user-config.mjs";
 import type { Backend } from "./backend.ts";
@@ -23,11 +24,14 @@ export async function runTool(tool: string, args: any, mode: ReadMode, chat?: st
   const trail = <T>(res: T): T => { recordTrail(chat, tool, res, (ids) => be.docHashes(ids)); return res; };
   switch (tool) {
     case "memory_search":
-      return leanReply(trail(await searchTool(be, args, mode)));
+      return fittedReply(trail(await searchTool(be, args, mode)));
     case "memory_rerank":
       if (args.check) return leanReply(trail(checkTool(be, args, mode)));
-      return leanReply(trail(await rerankTool(be, args, mode)));
+      return fittedReply(trail(await rerankTool(be, args, mode)));
+    case "memory_timeline":
+      return renderTimeline(trail(await timelineTool(be, args, mode)));
     case "memory_zoom":
+      if (args.ids) return leanReply(trail(zoomManyTool(be, args, mode)));
       return leanReply(trail(zoomTool(be, args, mode)));
     case "memory_about": {
       const gate = currentGate(be, mode.private, mode.folder);

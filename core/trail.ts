@@ -20,7 +20,8 @@ export function handedIds(tool: string, res: unknown): number[] {
     case "memory_search": return Array.isArray(res) ? idsOf(list(res))
       : [...idsOf(list(r.results)), ...idsOf(list((r.since_top as Obj | undefined)?.results).filter((h) => !h.in_results))];
     case "memory_rerank": return idsOf(list(r.results));
-    case "memory_zoom": return idsOf(list(r.turns));
+    case "memory_timeline": return idsOf(list(r.lines));
+    case "memory_zoom": return [r, ...list(r.opened)].flatMap((z) => idsOf(list(z.turns)));
     case "memory_about": return idsOf(list((r.index as Obj | undefined)?.rows));
     case "memory_repeats": return [
       ...idsOf(list(r.list)), ...list(r.full).flatMap((g) => idsOf(list(g.members))),

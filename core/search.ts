@@ -16,6 +16,7 @@ export const rerank = (query: string, docs: string[]) => searchEncoder.rerank(qu
 export type Hit = {
   id: number; source: string; agent: string; project: string; role: string | null; machine: string | null;
   path: string; ts: string | null; text: string; rrf: number; dense_rank: number | null; bm25_rank: number | null;
+  passage?: string;
 };
 
 export type { Filters };
@@ -123,7 +124,7 @@ export async function searchWithPool(
   const byId = be.hydrateDocs(ids);
   const cands = fused
     .filter(([id]) => byId.has(id))
-    .map(([id, s]) => ({ ...byId.get(id)!, rrf: s.rrf, dense_rank: s.d, bm25_rank: s.b })) as Hit[];
+    .map(([id, s]) => ({ ...byId.get(id)!, rrf: s.rrf, dense_rank: s.d, bm25_rank: s.b, passage: chunkText.get(id) })) as Hit[];
   if (cands.length === 0) return { hits: [], dense };
 
   if (sort !== "relevance") return { hits: sortByTime(cands, sort).slice(0, n), dense };

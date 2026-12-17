@@ -54,6 +54,12 @@ assert(!compact.hookSpecificOutput.additionalContext.includes('secret evidence')
 assert(!compact.hookSpecificOutput.additionalContext.includes('hidden evidence'));
 const stop=hook('Stop');assert.match(stop.systemMessage,/1 search/);
 assert.equal(stop.hookSpecificOutput,undefined,'Stop only accepts common output fields');
+for(const [queries,blocks] of [[[1,2,3,4,5,6,7,8].map(String),false],[Array(8).fill('x'),true]]){
+ const turn={turn_id:'timeline-'+blocks};
+ hook('UserPromptSubmit',{...turn,prompt:'/memhole:checkpoint heavy'});
+ hook('PostToolUse',{...turn,tool_name:'mcp__memhole__memory_timeline',tool_use_id:turn.turn_id,tool_input:{queries},tool_response:{content:[{type:'text',text:''}]}});
+ assert.equal(hook('Stop',turn).decision==='block',blocks,'a timeline counts each different query once, as the Claude gate does');
+}
 const reminderTurn={turn_id:'reminder-turn'};
 hook('UserPromptSubmit',{...reminderTurn,prompt:'Ordinary follow-up'});
 recordReminder(1);

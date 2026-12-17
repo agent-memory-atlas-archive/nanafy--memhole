@@ -3,27 +3,28 @@ import { memoryLabel } from './footer'
 import { registerPane } from './pane'
 import { checkRepeats, notePrompt } from './repeats-live'
 
-const READ_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|rerank|zoom|about|repeats|stats)$/
+const READ_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|timeline|rerank|zoom|about|repeats|stats)$/
 const PRIVATE_TOOL = /^mcp__plugin_memhole_memhole__memory_private$/
 const MARK_TOOL = /^mcp__plugin_memhole_memhole__memory_repeats_mark$/
 
-const CHAIN_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|zoom|about)$/
-const CHAIN_TOOLS_EVER = /^mcp__plugin_(?:memhole_memhole|mem_memory-search)__memory_(search|zoom|about)$/
+const CHAIN_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|timeline|zoom|about)$/
+const CHAIN_TOOLS_EVER = /^mcp__plugin_(?:memhole_memhole|mem_memory-search)__memory_(search|timeline|zoom|about)$/
 
 const KEEP_HITS =
-  'This conversation used memory_search, memory_zoom or memory_about. For each result it relied ' +
+  'This conversation used memory_search, memory_timeline, memory_zoom or memory_about. For each result it relied ' +
   'on, keep the hit id, its date and the fact it supported in the summary, word for word. Never ' +
   'replace a hit with a paraphrase: the next turn zooms the id to read it again.'
 
-const SEARCH_TOOL = 'mcp__plugin_memhole_memhole__memory_search'
+const SEARCH_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|timeline)$/
 
 export const USE_FIRST = {
   id: 'memhole:use-first',
   scope: 'session',
   text: [
-    'Before you answer a question or start a task, call the memory_search tool on its topic and read the hits. Skip this only for a greeting or a one-word reply.',
+    'Before you answer a question or start a task, look its topic up in memory and read what comes back. Skip this only for a greeting or a one-word reply.',
+    'Call memory_timeline with several short queries when the topic has a history: what was decided, tried, dropped, or worried about, or where the work stands. Call memory_search for one fact.',
     'Memory holds every past session, so the answer may already be there. Search the web or the code after memory, never before.',
-    'If memory_search is not in your tool list, load it with ToolSearch first.',
+    'If memory_timeline or memory_search is not in your tool list, load it with ToolSearch first.',
   ].join('\n'),
 } as const
 
@@ -225,7 +226,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: READ_TOOLS }, ($, e, next) => {
-    if (e.tool.endsWith('memory_search')) turnCalls.searches++
+    if (SEARCH_TOOLS.test(e.tool)) turnCalls.searches++
     else if (e.tool.endsWith('memory_zoom')) turnCalls.zooms++
     else turnCalls.other++
     return next(e)
@@ -239,7 +240,7 @@ export const register: Register = on => {
     return line ? { ...done, text: line } : done
   })
 
-  on('tool.call', { tool: SEARCH_TOOL }, async ($, e, next) => {
+  on('tool.call', { tool: SEARCH_TOOLS }, async ($, e, next) => {
     if (isStale || refreshing) await refresh($)
     return next(e)
   })

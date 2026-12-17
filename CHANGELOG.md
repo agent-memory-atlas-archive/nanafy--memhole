@@ -3,8 +3,9 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
-## 1.17.0 (2026-12-15)
+## 1.17.0 (2026-12-16)
 
+- **Relicensed to Apache-2.0.** Free for personal and commercial use under the Apache License 2.0, with the CLA requirement removed.
 - Codex and Claude Code can check a draft against dated user messages with `memory_rerank`.
   It flags unsupported dates, competing counts and dropped names, and can find a missed goal.
   The agent reviews the evidence. No extra model or reindex is required.

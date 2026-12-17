@@ -80,8 +80,8 @@ try {
    }
  } else if(hook.hook_event_name==='Stop'){
    const counts=new Map<string,number>();
-   for(const e of prior)if(!e.error && isMemTool(e.tool) && /memory_(search|zoom|about|rerank)$/.test(e.tool)){
-     const name=e.tool.match(/memory_(search|zoom|about|rerank)$/)[1];counts.set(name,(counts.get(name)??0)+1);
+   for(const e of prior)if(!e.error && isMemTool(e.tool) && /memory_(search|timeline|zoom|about|rerank)$/.test(e.tool)){
+     const name=e.tool.match(/memory_(search|timeline|zoom|about|rerank)$/)[1];counts.set(name,(counts.get(name)??0)+1);
    }
    if(counts.size)console.log('mem usage: '+[...counts].map(([k,v])=>`${v} ${k}`).join(', '));
    else if(events.findLast(e=>e.turn===hook.turn_id && e.event==='UserPromptSubmit')?.historyRequested)console.log('mem: history not consulted for this request about past work.');

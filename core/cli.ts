@@ -294,13 +294,13 @@ export function renderSearch(query: string, res: SearchResult): string {
   const deep = !("length" in res);
   const hits = deep ? res.results : res;
   const out: string[] = [`# memhole: ${query}`, "", `${hits.length} hit(s)${deep ? ", deep pass" : ""}`, ""];
-  if (deep) out.push(res.keep_going, "");
   hits.forEach((h, i) => {
     out.push(`## ${i + 1}. id ${h.id} · ${h.source} · ${h.agent} · ${h.project} · ${h.role ?? "note"} · ${h.ts ?? "no date"}${h.machine ? ` · from ${h.machine}` : ""}`);
     out.push(`path: ${h.path}`);
     if (h.identifiers.length) out.push(`identifiers: ${h.identifiers.join(", ")}`);
     out.push("", quote(h.text), "");
   });
+  if (deep) out.push(res.keep_going, "");
   if (hits.length) out.push("Next: `memhole zoom <id>` prints a hit in full with the turns around it.");
   return out.join("\n");
 }

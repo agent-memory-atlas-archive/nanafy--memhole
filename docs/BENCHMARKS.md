@@ -458,4 +458,6 @@ An earlier 100-question subset scored 94/100. A separate follow-up search test u
 18 questions selected because the first search had struggled. Agents recovered 98.6%
 of the marked turns, up from 42.1% in the first ten matches. They averaged 23.4 calls
 and found all the evidence on 17 of the 18 questions. These are selected cases.
+Since 2026-12-16 the search reply carries a shorter instruction text than these agents read. On 70 other
+questions, agents got 59 right with the short text and 57 with the long one.
 [See the earlier method and misses](BLOG-agentic-memory.md).

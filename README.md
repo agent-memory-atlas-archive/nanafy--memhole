@@ -271,7 +271,6 @@ beat everyone.
 
 ## License
 
-Free for personal use, small companies, schools, and charities. Companies with 100+ people or $1M+ in revenue
-need a paid license: hello@memhole.dev. [Details](LICENSE)
+Free for everyone, companies included, under the [Apache License 2.0](LICENSE). Use it, modify it, and share it at home or at work.
 
-Pull requests are welcome. Check the [contributor agreement](.github/CLA.md) box when you open one.
+Pull requests are welcome.

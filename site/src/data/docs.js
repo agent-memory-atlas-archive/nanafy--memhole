@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, NAMES, NPM_COMMANDS, REPO_URL, skill } from './site';
+import { NAMES, NPM_COMMANDS, REPO_URL, skill } from './site';
 
 export const INTRO = "Every agent chat still on your disk, across every project, as memories you can search. The index stays on your machine, and search runs on your CPU.";
 
@@ -645,7 +645,7 @@ export const CHAPTERS = [
   {
     id: 'companies',
     blocks: [
-      { p: "memhole is free for personal use, and for charities, schools, public research and government, under the PolyForm Noncommercial License 1.0.0. A company with fewer than 100 people and under $1M revenue a year (2019 dollars, adjusted for inflation) uses it free too, under the PolyForm Small Business License 1.0.0. A larger company needs a paid commercial licence." },
+      { p: "memhole is free for everyone, companies included, under the Apache License 2.0. There is no trial, no seat count and no licence to buy." },
       {
         list: [
           `memhole's copy of your chats lives in \`${NAMES.home}\` on your machine, and a short copy of your last session in the temp folder. The index leaves only through sync, if you set it up.`,
@@ -656,7 +656,6 @@ export const CHAPTERS = [
           'Sync runs on a server you host, and that server can read what it holds. Only text travels: each turn with its project, path and time, never vectors or files. Private and hidden turns go too, and their marks hide them on every machine.',
         ],
       },
-      { p: `To get a licence, email \`${CONTACT_EMAIL}\` with your company's name and how many people will use it.` },
     ],
   },
 ];

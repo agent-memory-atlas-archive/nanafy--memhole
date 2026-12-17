@@ -49,7 +49,8 @@ const tool = (name, description, required, props) => ({ name, description, input
 const TOOLS = [
   tool("memory_search", "Search the user's Claude Code, Codex, pi, opencode and Antigravity history by meaning and keyword.", ["query"], { query: { type: "string" } }),
   tool("memory_rerank", "Rank hits gathered from several searches against one question, in one precise pass.", ["query", "ids"], { query: { type: "string" }, ids: { type: "array", items: { type: "integer" } } }),
-  tool("memory_zoom", "Expand one search hit into its full text plus the turns around it.", ["id"], { id: { type: "integer" } }),
+  tool("memory_timeline", "List turns by date, one line each: several questions at once, or what the user typed in one chat.", [], { queries: { type: "array", items: { type: "string" } }, chat: { type: "integer" } }),
+  tool("memory_zoom", "Expand one search hit, or several, into full text plus the turns around it.", [], { id: { type: "integer" }, ids: { type: "array", items: { type: "integer" } } }),
   tool("memory_about", "Resolve one identifier (file, file:line, ticket, PR) against code, git and every turn that discussed it.", ["identifier", "project"], { identifier: { type: "string" }, project: { type: "string" } }),
   tool("memory_repeats", "List what the user keeps asking, or open the shared repeats inbox.", [], { ids: { type: "array", items: { type: "integer" } }, after: { type: "string" }, all: { type: "boolean" }, inbox: { type: "boolean" }, draft_id: { type: "integer" } }),
   tool("memory_repeats_mark", "Stage a draft or record the user's verdict on a group of repeats.", ["verdict"], { id: { type: "integer" }, verdict: { type: "string", enum: ["saved", "dismissed", "seen", "clear", "draft"] }, target: { type: "string" }, inbox: { type: "boolean" }, draft: { type: "object" } }),

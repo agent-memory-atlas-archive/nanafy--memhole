@@ -20,10 +20,10 @@ export const UI = {
   end: {
     titleA: "Runs on ",
     titleB: "your machine.",
-    body: "No account, no API key. Free for personal use, schools, charities and small companies.",
+    body: "No account, no API key. Free for everyone under Apache 2.0.",
     rewind: "REWIND TO THE START",
-    work: "At work? Free under 100 people and $1M a year. A larger company needs a paid licence.",
-    licence: "Get a licence for your company",
+    work: "At work? Same licence, no trial and no seat count.",
+    licence: "What your security team will ask",
     licenceUrl: "/docs/#companies",
     github: "Star memhole on GitHub",
   },

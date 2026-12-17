@@ -29,11 +29,11 @@ The SessionStart hook already beamed in the **raw chronology** (the user's asks 
 
 Match the effort to what was asked (`$ARGUMENTS` = `skim` | `balanced` | `heavy`, default `balanced`). The memory chain (`memory_search` → `memory_zoom` / `memory_about`) is the reconstruction spine at **every** level — depth changes **how many searches you run**, not whether you use it. These are **floors, not targets** — one lazy `memory_search` is a failed checkpoint:
 
-- **skim** — **≥2 searches**: the open thread `sort='recent'` + the last few asks (+ git real-state *if* a repo). `memory_zoom` the top hit. Answer in ~3 lines.
-- **balanced** — **≥5 searches**: the open thread both ways (`sort='recent'` *and* `sort='oldest'`), a loop-check per next-action, a drift-check per load-bearing number (see Procedure). `memory_zoom` every load-bearing hit; reconcile with git *if* a repo; produce the four-section output.
+- **skim** — **≥2 searches**: the open thread in one `memory_timeline` call + the last few asks (+ git real-state *if* a repo). `memory_zoom` the top hit. Answer in ~3 lines.
+- **balanced** — **≥5 searches**: the open thread over time (`memory_timeline` with several queries), a loop-check per next-action, a drift-check per load-bearing number (see Procedure). `memory_zoom` every load-bearing hit; reconcile with git *if* a repo; produce the four-section output.
 - **heavy** — **≥8 searches**: balanced + the multi-session reversal walk (`memory_search` across sessions oldest-first) + **`memory_about` on EVERY named artifact** (file / `file.ts:line` / ticket / PR the hits surface) + any ledger the chain surfaces. Use when the arc spans sessions or a claim smells reversed (the beam only covers the last one).
 
-If you finish below the floor, you have not checkpointed — keep searching. The count is the point: this skill is worthless if it collapses to one query.
+If you finish below the floor, you have not checkpointed — keep searching. Each different query of a `memory_timeline` call counts as one search, and it is the fastest way to walk an arc: several angles come back as one dated list. The count is the point: this skill is worthless if it collapses to one query.
 
 ## The one rule: verify before you assert
 
@@ -53,7 +53,7 @@ So: **never state an outcome you have not verified against an artifact.** Not fr
    The beam already stamps `[hh:mm]` and `⏳ Nh later` gaps, and the memory hits carry ISO `ts`; this step just fixes the missing endpoint — *now* — so those become measurable.
 2. **Read the raw material fully.** Open the full dump file at the path the beam names — the whole arc, oldest→newest, not just the tail. In a long session the decisive event (a failure, a reversal) is usually in the middle, not the last turn. Don't reconstruct from the last 13 turns of a 600-turn session.
 3. **Reconstruct the open thread from the memory chain — the spine.** This is the battery, not one search:
-   - **Two passes on the open thread.** `memory_search` the project **`sort='recent'`** (what's the current state?) AND **`sort='oldest'`** (how did it get there — replay the evolution). The two disagree exactly where a decision moved; that gap is the story.
+   - **Walk the open thread over time.** Call `memory_timeline` with the project and several short queries, each a different angle. The early lines say how it got here and the late ones say where it stands. They disagree exactly where a decision moved; that gap is the story. Then pass `chat` with a line from the main chat to read what the user typed there.
    - **Zoom by importance, not by rank.** Spend the `memory_zoom` budget on the load-bearing turns — **decisions, failures, reversals, and the points the user pushed back on** — not tool-call narration or my own victory-lap summaries. A snippet is display-truncated and *will* mislead: **never assert an outcome from a snippet** — `memory_zoom` every hit that enters the output for its full untruncated text and neighbouring turns.
    - **Anchor on the session's own `source='memory'` notes first.** A diligent session ends by writing durable memory notes (`project_*_<date>.md`) — its own pre-synthesized conclusions, dated today. `memory_search` surfaces these; they are the highest-value anchor and usually outrank any transcript turn, so `memory_zoom` them first and build the reconstruction around them. (Measured on a real checkpoint: the two end-of-session notes carried the whole arc — the reversal, the open run, the next actions — better than the raw turns.) Their *absence* is itself a signal: no note ⇒ reconstruct harder from transcript hits, and consider writing the note the last session forgot.
    - **Resolve every named artifact** via `memory_about` on any file / `file.ts:127` / ticket / PR the hits name (heavy: *all* of them). Read the states honestly: `sources_unavailable` ≠ absence; `stale` = the claim rotted. A decisions/ledger doc (`VERIFIED-FACTS.md`, an ADR dir) matters **only if the chain surfaces it** — then read it via `memory_about`, and it outranks any prose summary including mine. Do not go hunting the folder for one.
@@ -66,7 +66,7 @@ So: **never state an outcome you have not verified against an artifact.** Not fr
 
 6. **Coverage self-check — before you write a word of output.** Account for the sweep, or you skipped it:
    - Did I hit the depth **floor** (skim ≥2 / balanced ≥5 / heavy ≥8 searches)?
-   - Did I run the open thread **both** `sort='recent'` and `sort='oldest'`?
+   - Did I walk the open thread over time with `memory_timeline`?
    - Did I `memory_search` **each** next-action I'm about to propose (loop-check) and **each** load-bearing number (drift-check)?
    - Did I `memory_zoom` every load-bearing hit (no snippet-only claims), and `memory_about` every named artifact?
 

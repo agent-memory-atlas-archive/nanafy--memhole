@@ -14,7 +14,8 @@ import { retrievePools, hybridSearch, zoom, sortByTime, POOL, RERANK_TOP, type H
 import { SqliteBackend } from "../core/backend.ts";
 import { resolveProjectKeys, REPO_ROOTS } from "../core/projects.ts";
 import { about } from "../core/about.ts";
-import { checkTool, rerankTool, searchTool, zoomTool } from "../core/tools.ts";
+import { checkTool, rerankTool, searchTool, zoomManyTool, zoomTool } from "../core/tools.ts";
+import { excerpt, interleave, renderTimeline, timelineTool } from "../core/timeline.ts";
 import { leanReply } from "../core/lean-reply.ts";
 import { DEEP_DIRECTIVE } from "../core/deep-directive.ts";
 import { fakeEmbed, fakeEncoder } from "./fixture/fake-encoder.mjs";
@@ -509,7 +510,7 @@ check("L1", under.index?.total === 1 && under.index.rows[0]?.text.includes("my_f
     st.results.every((h) => !!h.ts && h.ts > st.from) && st.note.startsWith(`Today is ${st.today}.`) && st.note.includes("what is true now");
   const lastSt = "depth" in last ? last.since_top : undefined;
   check("S3", found && "depth" in timed && !timed.since_top && Array.isArray(plain) &&
-    !!lastSt && lastSt.results.length === 0 && lastSt.note.includes("nothing has changed"),
+    !!lastSt && lastSt.results.length === 0 && lastSt.note.includes("found no later turn"),
     `top ${top?.ts?.slice(0, 10)} -> since_top ${st ? st.results.map((h) => h.ts?.slice(0, 10)).join(",") : "missing"}; ` +
     `sorted by time -> ${"depth" in timed && timed.since_top ? "a since_top" : "none"}; top is newest -> ${lastSt ? `${lastSt.results.length} later` : "missing"}`);
 }
@@ -582,6 +583,33 @@ check("L1", under.index?.total === 1 && under.index.rows[0]?.text.includes("my_f
   const tooMany = await rerankTool(be, { query: "alpha", ids: Array.from({ length: 121 }, (_, i) => i + 1) }, {}, fakeEncoder);
   check("R3", !("error" in down) && !!down.note && down.results.map((h) => h.id).join() === [...new Set(ids.slice(0, 4))].join() && "error" in tooMany,
     `reranker down -> ${"error" in down ? down.error : `note "${down.note}", order kept`}; 121 ids -> ${"error" in tooMany ? tooMany.error : "accepted"}`);
+}
+
+{
+  const list = (...ids: number[]) => ids.map((id) => ({ id }));
+  const mixed = interleave([list(1, 2, 3, 4), list(5, 1, 6), list()], 5).map((r) => r.id).join();
+  check("TL1", mixed === "1,5,2,3,6" && interleave([], 5).length === 0, `each question gives one turn in order, a shared turn counts once: ${mixed}`);
+
+  const one = await timelineTool(be, { queries: ["alpha topic approach message"], lines: 10 }, {}, fakeEncoder);
+  const two = await timelineTool(be, { queries: ["alpha topic approach message", "beta keyword token"], lines: 10 }, {}, fakeEncoder);
+  const times = "error" in two ? [] : two.lines.map((l) => l.ts).filter((t) => t !== null);
+  const added = "error" in one || "error" in two ? 0 : two.lines.filter((l) => !one.lines.some((o) => o.id === l.id)).length;
+  const text = renderTimeline(two);
+  check("TL2", times.length > 1 && times.every((t, i) => !i || times[i - 1]! <= t!) && added > 0 && text.split("\n").filter((l) => /^\d+ (\d{4}-|no date)/.test(l)).length === 10,
+    `two questions -> 10 dated lines, oldest first, ${added} of them not under the first question alone`);
+
+  const neither = await timelineTool(be, {}, {}, fakeEncoder), both = await timelineTool(be, { queries: ["x"], chat: 1 }, {}, fakeEncoder);
+  const lost = await timelineTool(be, { queries: ["x"], project: "totally-not-a-real-project-zzz" }, {}, fakeEncoder);
+  check("TL3", "error" in neither && "error" in both && "known_keys" in lost, "neither or both of queries and chat -> error; an unknown project names the known ones");
+
+  const whole = "we proposed A  but cancelled it on Friday";
+  const cuts = [excerpt(whole, undefined, 99), excerpt(whole, "proposed A", 99), excerpt(whole, undefined, 11), excerpt(whole, "not in it", 99)];
+  check("TL5", cuts.join("|") === "we proposed A but cancelled it on Friday|…proposed A but cancelled it on Friday|we proposed…|…not in it…",
+    `a line goes on past its matching passage, and marks each side that is cut: ${cuts.join(" | ")}`);
+
+  const many = zoomManyTool(be, { ids: [parentIds[2], parentIds[3], parentIds[2], 987654321] });
+  check("TL4", !("error" in many) && many.opened.map((o) => o.id).join() === `${parentIds[2]},${parentIds[3]}` && many.opened.every((o) => o.turns.length === 1) && many.not_found.join() === "987654321",
+    "error" in many ? many.error : `${many.opened.length} turns opened in one call, each alone; the unknown id is named`);
 }
 
 db.close();

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,13 @@ console.log("\n=== per-depth floors (skim 2 / balanced 5 / heavy 8) ===");
 for (const [depth, floor] of [["skim", 2], ["balanced", 5], ["heavy", 8]]) {
   check(`${depth}: ${floor - 1} searches (under floor) -> BLOCK`, gate(depth, floor - 1).blocked === true);
   check(`${depth}: ${floor} searches (meets floor)  -> allow`, gate(depth, floor).blocked === false);
+}
+
+console.log("\n=== a timeline counts each different query once ===");
+for (const [what, queries, blocked] of [["eight different queries", [1, 2, 3, 4, 5, 6, 7, 8].map(String), false], ["one query eight times", Array(8).fill("x"), true]]) {
+  const pid = newPid(), f = transcript(pid, "heavy", 0);
+  appendFileSync(f, "\n" + JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "t", name: "mcp__plugin_memhole_memhole__memory_timeline", input: { queries } }] } }));
+  check(`heavy: ${what} -> ${blocked ? "BLOCK" : "allow"}`, runGate({ hook_event_name: "Stop", transcript_path: f, prompt_id: pid }).blocked === blocked);
 }
 
 console.log("\n=== the plugin's skill names, new and before 1.7.0 ===");

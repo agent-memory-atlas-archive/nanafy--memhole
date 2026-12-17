@@ -7,7 +7,7 @@ const PROVIDER = { plugin: 'mcp:memhole', tier: 'user' } as const
 
 test('a read of the index runs without a prompt', async ($, on) => {
   on('tool.check', () => ({ decision: 'ask' }))
-  for (const name of ['memory_search', 'memory_rerank', 'memory_zoom', 'memory_about', 'memory_repeats', 'memory_repeats_mark', 'memory_stats', 'memory_private']) {
+  for (const name of ['memory_search', 'memory_timeline', 'memory_rerank', 'memory_zoom', 'memory_about', 'memory_repeats', 'memory_repeats_mark', 'memory_stats', 'memory_private']) {
     const checked = await $.tool.check({ tool: TOOL(name), input: {} })
     expect(checked.decision).toBe('allow')
   }
@@ -35,7 +35,7 @@ test('an ask rule of the person still asks', async ($, on) => {
 
 test('the memory chain and memory_private are listed up front, the rest stays deferred', async ($, on) => {
   on('tool.describe', ($, e) => ({ description: e.description, isDeferred: true }))
-  for (const name of ['memory_search', 'memory_zoom', 'memory_about', 'memory_private']) {
+  for (const name of ['memory_search', 'memory_timeline', 'memory_zoom', 'memory_about', 'memory_private']) {
     const described = await $.tool.describe({ tool: TOOL(name), description: 'd', isDeferred: true, provider: PROVIDER })
     expect(described.isDeferred).toBe(false)
   }

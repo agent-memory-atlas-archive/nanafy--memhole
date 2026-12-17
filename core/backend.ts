@@ -40,7 +40,11 @@ export type PulledChange =
 export type TypedRow = { id: number; ts: string; chat: string; text: string; cid: number; hash: string };
 export type Passage = { text: string; vec: Float32Array | null };
 
-const OWN_USER = `kind = 'conversation' AND role = 'user' AND path NOT LIKE '%subagents%'
+const HELPER_FILE = /\/subagents\/(?:.*\/)?agent-[^/]*\.jsonl$/;
+export const isHelperFile = (path: string) => HELPER_FILE.test(path);
+export const mainFile = (path: string) => path.replace(HELPER_FILE, ".jsonl");
+
+const OWN_USER = `kind = 'conversation' AND role = 'user' AND path NOT LIKE '%/subagents/%agent-%.jsonl'
   AND text NOT LIKE '<%' AND text NOT LIKE '[%' AND text NOT LIKE 'Caveat%' AND text NOT LIKE 'This session is being continued%'`;
 
 export type Counts = {
@@ -256,6 +260,11 @@ export class SqliteBackend {
       .prepare("SELECT id, ts FROM docs WHERE path = ? AND session_id = ? AND ts IS NOT NULL AND kind <> 'refusal' AND (? OR kind <> 'tool')" +
         (chatOnly ? " AND kind = 'conversation' AND source = 'transcript'" : "") + " ORDER BY ts, id")
       .all(path, sessionId, withTools ? 1 : 0) as { id: number; ts: string }[];
+  }
+
+  typedInChat(path: string, sessionId: string): { id: number; ts: string }[] {
+    return this.db.prepare(`SELECT id, ts FROM docs WHERE path = ? AND session_id = ? AND ts IS NOT NULL AND ${OWN_USER} ORDER BY ts, id`)
+      .all(mainFile(path), sessionId) as { id: number; ts: string }[];
   }
 
   sessionTimeline(sessionId: string): { id: number; role: string | null; kind: string; ts: string | null; text: string }[] {

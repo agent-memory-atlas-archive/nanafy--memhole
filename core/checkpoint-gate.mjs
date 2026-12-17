@@ -1,6 +1,7 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, statSync, rmSync, openSync, readSync, closeSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { askedCount } from "./names.mjs";
 
 const FLOORS = { skim: 2, balanced: 5, heavy: 8 };
 const MAX_NUDGES = 2;
@@ -60,7 +61,7 @@ try {
   for (const r of turnRows) {
     const c = r.message?.content;
     if (Array.isArray(c)) for (const b of c) {
-      if (b?.type === "tool_use" && String(b.name || "").endsWith("memory_search")) searches++;
+      if (b?.type === "tool_use" && /memory_(search|timeline)$/.test(b.name || "")) searches += askedCount(b.input);
     }
   }
 
@@ -82,8 +83,8 @@ try {
   } catch {  }
 
   block(
-    `Checkpoint gate (depth "${depth}"): this turn ran ${searches} memory_search call(s); it needs ~${effective}. ` +
-    `Do not finish yet — run the rest of the battery: the open thread BOTH sort='recent' and sort='oldest', ` +
+    `Checkpoint gate (depth "${depth}"): this turn ran ${searches} memory search(es); it needs ~${effective}. ` +
+    `Do not finish yet — run the rest of the battery: the open thread over time (one memory_timeline call with several queries), ` +
     `one loop-check search per next-action you'll propose, one drift-check search per load-bearing number, ` +
     `then memory_zoom the load-bearing hits. (The bar eases each round; ${MAX_NUDGES - nudges} nudge(s) left before it releases.)`,
   );

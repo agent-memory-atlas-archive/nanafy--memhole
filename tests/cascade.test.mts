@@ -34,6 +34,7 @@ const { forgetWaiting } = await import("../core/forget-sweep.ts");
 const { scrubWaiting } = await import("../core/remove.ts");
 const { previewForget, cascadeSummary } = await import("../core/cascade.ts");
 const { TRAIL_FILE } = await import("../core/trail.ts");
+const { renderTimeline } = await import("../core/timeline.ts");
 
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
 const B = "bbbbbbbb-2222-4222-8222-222222222222";
@@ -110,6 +111,8 @@ write(C, [
   msg(C, "c6", "user", [{ type: "tool_result", tool_use_id: "toolu_bash", content: `pid ${a5.id} running` }], 30, 4),
   msg(C, "c7", "assistant", [{ type: "tool_use", id: "toolu_shell", name: "Bash", input: { command: `memhole zoom ${a5.id}` } }], 30, 5),
   msg(C, "c8", "user", [{ type: "tool_result", tool_use_id: "toolu_shell", content: `## >> id ${a5.id} · user · ${ts(12)}\n\nshell copy of the plan` }], 30, 6),
+  msg(C, "c9", "assistant", [{ type: "tool_use", id: "toolu_line", name: "mcp__plugin_memhole_memhole__memory_timeline", input: { queries: ["plan"] } }], 30, 7),
+  msg(C, "c10", "user", [{ type: "tool_result", tool_use_id: "toolu_line", content: renderTimeline({ lines: [{ id: a5.id, ts: ts(12), who: "user", where: "C--work", text: "timeline copy of the plan" }] }) }], 30, 8),
 ]);
 writeFileSync(join(root, TRAIL_FILE), "\n" + JSON.stringify({ chat: C, tool: "memory_zoom", ts: ts(30, 1), hashes: [a5.hash] }));
 await runIngest({ log: () => {} });
@@ -120,12 +123,12 @@ writeFileSync(config, JSON.stringify({ index: INDEX, forget: [{ session: A, from
 writeFileSync(join(memDir, "MEMORY.md"), "- [Plan](plan.md) a few words\n- [Other](other.md) more\n");
 
 const preview = await previewForget(be, projects, root, A, false);
-ok(preview.rows.length === 5 && preview.notes.length === 1 && preview.calls.length === 2 && preview.chats === 4,
-  `the warning for the whole chat counts the copies of each part, the note, and C's two search answers with their rows (${cascadeSummary(preview)})`);
+ok(preview.rows.length === 6 && preview.notes.length === 1 && preview.calls.length === 3 && preview.chats === 4,
+  `the warning for the whole chat counts the copies of each part, the note, and C's three search answers with their rows (${cascadeSummary(preview)})`);
 const { liveDropDir, readLiveDrop, recordLiveDrops, pruneLiveDrops, liveDropDue } = await import("../core/live-drop.mjs");
 const { execFileSync } = await import("node:child_process");
-ok(preview.drops.get(B)?.runs.some((r) => SECRET.includes(r)) === true && preview.drops.get(C)?.calls.length === 2 && !preview.drops.has(A),
-  "the cascade names the runs that made B's reply a copy and C's two search answers, and nothing for the forgotten chat");
+ok(preview.drops.get(B)?.runs.some((r) => SECRET.includes(r)) === true && preview.drops.get(C)?.calls.length === 3 && !preview.drops.has(A),
+  "the cascade names the runs that made B's reply a copy and C's three search answers, and nothing for the forgotten chat");
 const drops = liveDropDir(root);
 ok(recordLiveDrops(drops, preview.drops, new Set([B])).join() === B && liveDropDue(drops, B) && !liveDropDue(drops, C),
   "a record is kept only for a chat running now");
@@ -194,10 +197,10 @@ send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "
 const timer = setTimeout(() => srv.kill(), 120_000);
 const said = await answer;
 clearTimeout(timer); srv.kill();
-ok(said.includes("Forgetting this whole chat also deletes every copy memhole can find: 5 message(s) and 2 search answer(s) in 4 other chat(s) and 1 note(s). It cannot be undone") && readFileSync(config, "utf8") === listedBefore,
+ok(said.includes("Forgetting this whole chat also deletes every copy memhole can find: 6 message(s) and 3 search answer(s) in 4 other chat(s) and 1 note(s). It cannot be undone") && readFileSync(config, "utf8") === listedBefore,
   `the tool server answers a preview with the count and changes no list (${said.slice(0, 120)})`);
 const whole = await previewForget(be, projects, root, A, false);
-ok(whole.rows.length === 5, `the warning for the whole chat also counts the copy of its early part in E (${cascadeSummary(whole)})`);
+ok(whole.rows.length === 6, `the warning for the whole chat also counts the copy of its early part in E (${cascadeSummary(whole)})`);
 
 const logs: string[] = [];
 const run = await cutWaiting(be, projects, false, Date.now(), (s) => logs.push(s));
@@ -219,6 +222,7 @@ await scrubWaiting(be, projects, Date.now());
 const cText = readFileSync(file(C), "utf8");
 ok(!cText.includes("autumn fair") && cText.includes("found it"), "the search answer in C is blanked, and the rest of C stays");
 ok(!cText.includes("shell copy of the plan"), "an answer the shell command printed is blanked too");
+ok(!cText.includes("timeline copy of the plan"), "a timeline that listed the turn is blanked too");
 ok(!texts(H).some((t) => t.includes("second drawer")), "a later copy of a note the cut part wrote is removed");
 ok(texts(H).some((t) => t.includes("calendar format")), "a later quote of a file another chat read long ago is stock, and stays");
 ok(cText.includes(`pid ${a5.id} running`), "another answer in C that holds the row's number with no id label stays");

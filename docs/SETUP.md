@@ -210,13 +210,15 @@ there. Optional: with none of these set, indexing embeds in-process on CPU.
 
 ## Using it
 
-Twelve MCP tools. The design is a **chain, not a menu** — every result hands you the next call,
+Thirteen MCP tools. The design is a **chain, not a menu** — every result hands you the next call,
 which is the whole reason it gets used instead of forgotten.
 
 ```
 memory_search(query)            → hits, each with `id` + `identifiers`
   ├─ memory_zoom(id)            → that message IN FULL + the turns around it
   └─ memory_about(identifier)   → file lines + git history + every turn that named it
+memory_timeline(queries)        → one dated line per turn, for several angles at once
+  └─ memory_zoom(ids)           → several of those turns in full, in one call
 memory_stats()                  → what's indexed, what's excluded, and the setup answers
 memory_refresh()                → index the current conversation now
 memory_setup()                  → the setup questions, or save the answers

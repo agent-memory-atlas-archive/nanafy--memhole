@@ -8,6 +8,7 @@ import { envValue, readUserConfigOrNull } from '../core/user-config.mjs';
 import { codexContextHome, isContextInput, writeCodexContext, isMemTool } from '../core/codex-context.mjs';
 import { requestSweep } from '../core/sweep-queue.mjs';
 import { wholeTurns } from '../core/whole-turns.mjs';
+import { askedCount } from '../core/names.mjs';
 import { readHookInput } from '../core/hook-input.mjs';
 import {verifiedRuntime} from '../core/runtime.mjs';
 import {reminderDue, takeReminder} from '../core/repeat-reminder.mjs';
@@ -22,7 +23,7 @@ export function hitIds(result) {
     if (Array.isArray(result)) return result.flatMap(r => r?.type === 'text' ? hitIds(r.text) : Number.isSafeInteger(r?.id) ? [r.id] : []);
     if (result?.content) return hitIds(result.content);
     if (result?.whole && Array.isArray(result.conversations)) return hitIds(wholeTurns(result.conversations));
-    return hitIds(result?.results ?? []);
+    return hitIds(result?.results ?? result?.opened ?? []);
   } catch { return []; }
 }
 function sweep(runtime, deadline) {
@@ -58,6 +59,7 @@ export function handleHook(hook, { deadline: suppliedDeadline } = {}) {
     entry.tool = String(hook.tool_name ?? '');
     entry.ids = isMemTool(entry.tool) ? hitIds(hook.tool_response).slice(0,160) : [];
     entry.error = hook.tool_response?.isError === true;
+    entry.asked = askedCount(hook.tool_input);
     if (!entry.error && isMemTool(entry.tool) && /memory_private$/.test(entry.tool) && ['start','end','chat'].includes(hook.tool_input?.action)) entry.action = hook.tool_input.action;
   }
   mkdirSync(dirname(file),{recursive:true});
@@ -76,15 +78,15 @@ export function handleHook(hook, { deadline: suppliedDeadline } = {}) {
     const group=request?.checkpointGroup;
     const checkpointTurns=new Set(records.filter(r=>r.event==='UserPromptSubmit'&&r.checkpointGroup===group).map(r=>r.turn));
     const nudges=records.filter(r=>r.event==='checkpoint-nudge'&&r.group===group).length;
-    const count=records.filter(r=>checkpointTurns.has(r.turn)&&r.event==='PostToolUse' && isMemTool(r.tool) && /memory_search$/.test(r.tool??'') && !r.error).length;
+    const count=records.filter(r=>checkpointTurns.has(r.turn)&&r.event==='PostToolUse' && isMemTool(r.tool) && /memory_(search|timeline)$/.test(r.tool??'') && !r.error).reduce((sum,r)=>sum+(r.asked??1),0);
     const floor={skim:2,balanced:5,heavy:8}[request?.checkpoint];
     if(floor && nudges<2 && count<Math.max(1,floor-nudges)){
       appendFileSync(file,JSON.stringify({event:'checkpoint-nudge',turn:hook.turn_id,group})+'\n');
       return {decision:'block',reason:`mem checkpoint: ${count} successful memory searches; ${Math.max(1,floor-nudges)} required for ${request.checkpoint}. Continue the memory reconstruction before finishing. This gate permits at most two reminders. [mem-checkpoint:${group}:${request.checkpoint}]`};
     }
     const counts = new Map();
-    for (const record of turn) if (!record.error && isMemTool(record.tool) && /memory_(search|zoom|about|rerank)$/.test(record.tool ?? '')) {
-      const name = record.tool.match(/memory_(search|zoom|about|rerank)$/)[1];
+    for (const record of turn) if (!record.error && isMemTool(record.tool) && /memory_(search|timeline|zoom|about|rerank)$/.test(record.tool ?? '')) {
+      const name = record.tool.match(/memory_(search|timeline|zoom|about|rerank)$/)[1];
       counts.set(name, (counts.get(name) ?? 0) + 1);
     }
     const message = counts.size ? 'mem usage: ' + [...counts].map(([name, count]) => `${count} ${name}`).join(', ')
@@ -103,7 +105,7 @@ export function handleHook(hook, { deadline: suppliedDeadline } = {}) {
     Array.isArray(config.index?.tools) && config.index.tools.length>0;
   if (!['SessionStart','PreCompact','Stop','UserPromptSubmit'].includes(event) && !capture) return;
   let context = '';
-  if (event === 'SessionStart') context = 'mem: this Codex workspace is registered for private-folder checks. Use memory_search, memory_zoom and memory_about to recall earlier work. /memhole:checkpoint reconstructs a verified handoff; /memhole:save saves a repeated workflow or rule.\n';
+  if (event === 'SessionStart') context = 'mem: this Codex workspace is registered for private-folder checks. Use memory_timeline, memory_search, memory_zoom and memory_about to recall earlier work. /memhole:checkpoint reconstructs a verified handoff; /memhole:save saves a repeated workflow or rule.\n';
   const promptWork = event !== 'UserPromptSubmit' || /@mem:(?:\d+\b|"[^"\r\n]{1,300}")/.test(String(hook.prompt ?? ''));
   const remaining = Math.min(6000, deadline - Date.now() - 500);
   const worker=indexWorker(runtime);

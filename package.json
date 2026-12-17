@@ -4,7 +4,7 @@
   "mcpName": "io.github.nanafy/memhole",
   "type": "module",
   "description": "Search every chat with your coding agents (Claude Code, Codex, pi, opencode) by meaning and keyword. Local, no LLM at write time, verbatim turns.",
-  "license": "(PolyForm-Noncommercial-1.0.0 OR PolyForm-Small-Business-1.0.0)",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nanafy/memhole.git"
@@ -26,7 +26,7 @@
     "dist",
     "vendor/pdfjs-cmaps",
     "skills",
-    "LICENSES"
+    "NOTICE"
   ],
   "publishConfig": {
     "registry": "https://registry.npmjs.org"
