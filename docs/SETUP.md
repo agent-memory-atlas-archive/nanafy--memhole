@@ -170,18 +170,18 @@ false churn (merged different metrics and units into one "fact", read a re-quote
 sequence of changes). Deciding which number is which metric, or that two differently-worded
 asks are the same topic, is semantic; a wrong "this flip-flopped / you already solved this" is
 itself the bad steering it's meant to prevent. So change/loop detection lives in `/checkpoint`,
-run over `memory_search` (embeddings + rerank over these same transcripts) where the actual
+run over `memory_timeline` and `memory_search` (embeddings + rerank over these same transcripts) where the actual
 numbers get read. The beam stays factual: raw chronology + git + timestamps.
 
 ### 3b. Checkpoint search-floor gate
 
 The `Stop` hook runs `core/checkpoint-gate.mjs`. The `/checkpoint` **skill** mandates a per-depth search floor (skim ≥2 / balanced ≥5 / heavy ≥8
-`memory_search` calls), but a skill is a **prompt** — the floor and its self-reported coverage
+searches across `memory_search` and `memory_timeline` queries), but a skill is a **prompt** — the floor and its self-reported coverage
 footer are suggestions the model can under-do or fake. This Stop hook makes the floor **real**.
 
 `core/checkpoint-gate.mjs` fires on every Stop and asks one unfakeable question: *was this turn a
-`/checkpoint`, and did enough actual `memory_search` tool calls happen in it?* It counts real
-`tool_use` entries in the transcript (the footer can't lie past a count), and if the turn is under
+`/checkpoint`, and did enough actual `memory_search` / `memory_timeline` tool calls happen in it?* It counts real
+`tool_use` entries in the transcript (each unique query in `memory_timeline` counts as one search, so the footer can't lie past a count), and if the turn is under
 floor it returns `{"decision":"block","reason":…}` — Claude is forced to keep searching.
 
 - **Scope is FILE ORDER, not `promptId`.** `promptId` is present only on **user** rows; every
@@ -226,8 +226,7 @@ memory_config()                 → every setting, its value and where that valu
 ```
 
 **`memory_search`** — hybrid dense + BM25, RRF-fused, cross-encoder reranked.
-`sort='oldest'` replays how a decision evolved; the order *is* the state change, so a claim
-and its later reversal sit side by side. Every row sits on that timeline: a transcript turn
+Use `memory_timeline` (3–8 short queries) to replay how a decision evolved across angles; use `sort='oldest'` or `sort='recent'` on `memory_search` to order a single query's hits by time. Every row sits on that timeline: a transcript turn
 carries its event time, a memory note its file's last-modified time (re-stamped on edit, never
 re-embedded). `project=` / `agent=` / `source=` constrain **retrieval
 itself**, not the results afterwards — that distinction is why filtered search returns a real

@@ -3,8 +3,25 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.19.0 (2026-12-17)
+
+- **One shared memory-first reminder across all five harnesses.** Claude Code, Codex, Antigravity, pi and OpenCode all pull the same memory-first reminder from `core/use-first.mjs`. The pi add-on injects it through `before_agent_start` (`systemPromptOptions.sections`) without breaking prompt caching, and the OpenCode add-on ships a dual V1 (`server()`) + V2 (`setup()`) default export. (#602, #606)
+- **Sync installed add-ons with one command.** `memhole hooks sync` updates installed `pi`, `opencode`, and `antigravity` add-ons atomically in place from the current package without touching custom files beside them, re-enabling a removed status line, or rewriting unchanged files (`--json` supported; exits `1` on partial failure). (#607)
+- **Tool instructions fixed and fit inside Claude Code's upfront cap.** `memory_search`'s description is now 3,079 characters (under Claude Code's 4,096-character limit), with the tool router, `source='tool'` / `source='document'` lanes, and boilerplate rules in the first 2,048 characters; stale pre-`memory_timeline` instructions in MCP descriptions, session recaps, checkpoint skill, and docs were updated. (#605)
+- **Includes the refusal shield fix from the unpublished 1.18.0 build.** Real answers that quote an error message stay searchable, and `npm run migrate:refusal -- --restore <ids> --apply` restores previously hidden turns. (#601)
+
+## 1.18.0 (2026-12-16)
+
+- **The refusal shield keeps real answers.** An answer that only quotes an error message stays in search.
+  `npm run migrate:refusal -- --restore <ids> --apply` brings back turns hidden before. (#601)
+
 ## 1.17.0 (2026-12-16)
 
+- **See how a decision changed in one call.** `memory_timeline` runs up to eight short searches and lists the matching
+  turns by date. It can also list only what you typed in one chat. `memory_zoom` opens up to ten hits at once. (#598)
+- The list of hits shown after a compaction no longer brings back private or deleted words. (#598)
+- A long search always shows its hits. Claude Code cut replies over 50,000 characters, which could hide every hit. (#599)
+- A search with an end date says where it stopped, and the advice in each deep reply is about a quarter as long. (#599)
 - **Relicensed to Apache-2.0.** Free for personal and commercial use under the Apache License 2.0, with the CLA requirement removed.
 - Codex and Claude Code can check a draft against dated user messages with `memory_rerank`.
   It flags unsupported dates, competing counts and dropped names, and can find a missed goal.

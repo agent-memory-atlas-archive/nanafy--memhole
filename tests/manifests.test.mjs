@@ -65,5 +65,27 @@ ok(TOOL_NAMES.every((n) => matcher.test(n) === watched.includes(n)), `the Codex 
 ok(TOOL_NAMES.every((n) => isMemTool(n) && isMemTool(`mcp__memhole__${n}`)), "the Codex reader knows every tool as memhole's own");
 ok(readFileSync(join(root, "core", "usage.ts"), "utf8").includes(`--source ${SOURCES.join("|")}`), "the help text lists every source");
 
+const { ANGLES_MAX, ZOOM_MAX } = await import("../core/names.mjs");
+const { USE_FIRST_LINES, TOOL_SEARCH_LINE, useFirstText } = await import("../core/use-first.mjs");
+const normLf = (s) => s.replaceAll("\r\n", "\n");
+ok(normLf(readFileSync(join(root, "claude", "plugin", "hooks", "use-first.ts"), "utf8")) === normLf(readFileSync(join(root, "core", "use-first.mjs"), "utf8")),
+  "claude/plugin/hooks/use-first.ts matches core/use-first.mjs");
+const codexHookBuilt = readFileSync(join(root, "codex", "plugin", "hooks", "codex-hook.mjs"), "utf8");
+ok(USE_FIRST_LINES.every((line) => codexHookBuilt.includes(line)), "codex/plugin/hooks/codex-hook.mjs carries every line of core/use-first.mjs");
+const useFirstJoined = USE_FIRST_LINES.join("\n");
+ok(useFirstJoined.includes(`3-${ANGLES_MAX}`) && useFirstJoined.includes(`up to ${ZOOM_MAX}`),
+  `core/use-first.mjs limits match ANGLES_MAX (${ANGLES_MAX}) and ZOOM_MAX (${ZOOM_MAX})`);
+ok(["memory_timeline", "memory_search", "memory_about", "memory_zoom"].every((t) => TOOL_SEARCH_LINE.includes(t)),
+  "TOOL_SEARCH_LINE names all four core memory tools");
+ok(!useFirstText().startsWith("When memhole's memory tools are available") && useFirstText({ whenAvailable: true }).startsWith("When memhole's memory tools are available"),
+  "useFirstText stays unconditional by default and gates only with whenAvailable: true");
+
+ok(!readFileSync(join(root, "core", "memory-mcp.ts"), "utf8").includes("walk the timeline with sort"),
+  "core/memory-mcp.ts no longer tells the agent to walk the timeline with sort");
+ok(!readFileSync(join(root, "core", "checkpoint-start.mjs"), "utf8").includes("oldest-first"),
+  "core/checkpoint-start.mjs no longer tells the agent to memory_search oldest-first");
+ok(!readFileSync(join(root, "skills", "checkpoint", "SKILL.md"), "utf8").includes("oldest-first"),
+  "skills/checkpoint/SKILL.md no longer tells the agent to memory_search oldest-first");
+
 console.log(failed === 0 ? "\nALL GREEN" : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

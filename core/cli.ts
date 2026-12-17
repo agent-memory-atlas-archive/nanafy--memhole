@@ -48,7 +48,7 @@ export type Cli =
   | { cmd: "handles" }
   | { cmd: "compacted" }
   | { cmd: "pane"; port?: number; project?: string; agent?: "claude" | "antigravity" }
-  | { cmd: "hooks"; verb: "list" | "add" | "remove"; agent: AddonAgent | ""; json: boolean }
+  | { cmd: "hooks"; verb: "list" | "add" | "remove" | "sync"; agent: AddonAgent | ""; json: boolean }
   | { cmd: "help" }
   | { cmd: "version" };
 export type SyncCli = Extract<Cli, { cmd: "sync" }>;
@@ -210,6 +210,12 @@ export function parseArgs(argv: string[]): Cli {
     return { cmd: "pane", ...(port === undefined ? {} : { port }), ...(typeof project === "string" ? { project: resolve(project) } : {}), ...(agent ? { agent } : {}) };
   }
   if (!literal && words[0] === "hooks" && words.length === 1) return { cmd: "hooks", verb: "list", agent: "", json };
+  if (!literal && words[0] === "hooks" && words[1] === "sync") {
+    if (words.length !== 2) throw new Error("hooks sync takes no arguments, e.g. memhole hooks sync");
+    const bad = [...flags.keys()].filter((f) => f !== "json");
+    if (bad.length) throw new Error(`hooks sync does not accept --${bad[0]}`);
+    return { cmd: "hooks", verb: "sync", agent: "", json };
+  }
   if (!literal && words[0] === "hooks" && (words[1] === "add" || words[1] === "remove")) {
     const agent = words[2] ?? "";
     if (words.length !== 3 || !isAddonAgent(agent)) {
@@ -464,14 +470,35 @@ async function runPane(cli: Extract<Cli, { cmd: "pane" }>): Promise<number> {
 }
 
 async function runHooks(cli: Extract<Cli, { cmd: "hooks" }>): Promise<number> {
-  const { ADDONS, addAddon, addonPath, addonState, agyStatusLineCommand, lastAgyStatusLineResult, removeAddon } = await import("./addons.ts");
+  const { ADDONS, addAddon, addonPath, addonState, agyStatusLineCommand, lastAgyStatusLineResult, removeAddon, syncAddons } = await import("./addons.ts");
   const restart = (agent: AddonAgent) => (agent === "pi" ? "Restart pi, or run /reload in it" : agent === "opencode" ? "Restart opencode" : "Start a new agy chat");
+  if (cli.verb === "sync") {
+    const res = syncAddons();
+    if (cli.json) {
+      await emit(JSON.stringify(res));
+      return res.failed.length ? 1 : 0;
+    }
+    const slNote = (s?: string) => (s === "invalid-json" ? " (statusLine skipped: invalid settings.json)" : "");
+    const lines: string[] = [];
+    for (const r of res.updated) lines.push(`${r.agent.padEnd(13)}updated  ${r.file}${slNote(r.statusLine)}`);
+    for (const r of res.current) lines.push(`${r.agent.padEnd(13)}current  ${r.file}${slNote(r.statusLine)}`);
+    for (const r of res.skipped) lines.push(`${r.agent.padEnd(13)}skipped (${r.reason})  ${r.file}`);
+    for (const r of res.failed) lines.push(`${r.agent.padEnd(13)}failed: ${r.error}  ${r.file}`);
+    if (res.updated.length) {
+      lines.push("", res.updated.map((r) => `${restart(r.agent)} to load the updated ${r.agent} add-on.`).join(" "));
+    }
+    lines.push("", "Claude Code and Codex update through their memhole plugins.");
+    await emit(lines.join("\n"));
+    return res.failed.length ? 1 : 0;
+  }
   if (cli.verb === "add") {
     const file = addAddon(cli.agent as AddonAgent);
     const statusLine = cli.agent === "antigravity" ? lastAgyStatusLineResult() : undefined;
     const cmd = cli.agent === "antigravity" ? agyStatusLineCommand() : "";
     const statusNote = statusLine === "wired" || statusLine === "updated"
       ? "\nStatus line: enabled in agy settings.json (stacked below the default bar)."
+      : statusLine === "unchanged"
+        ? "\nStatus line: already configured in agy settings.json."
       : statusLine === "custom"
         ? `\nStatus line: left your custom statusLine untouched. Run \`${cmd}\` from your script to add memhole's tick.`
         : statusLine === "invalid-json"

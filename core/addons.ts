@@ -1,9 +1,11 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { getConfig } from "./config.ts";
 import { renameRetrying } from "./rename.mjs";
+import { useFirstText } from "./use-first.mjs";
 
 const MARK = "// Written by memhole hooks add";
 
@@ -188,10 +190,6 @@ try {
 process.stdout.write(JSON.stringify(out));
 `;
 
-const USE_FIRST_TEXT = [
-  "Before you answer a question or start a task, call the memory_search tool on its topic and read the hits. Skip this only for a greeting or a one-word reply.",
-  "Memory holds every past session, so the answer may already be there. Search the web or the code after memory, never before.",
-].join("\n");
 export const AGY_PANE_TEXT = "When the person asks what they keep repeating, or for their saved skills and rules, offer [memhole repeats](sidecar://memhole/pane/), which lists the drafts with Save and No, and what is in use.";
 
 const MARK_MD = "<!-- Written by memhole hooks add antigravity; memhole hooks remove antigravity deletes it. -->";
@@ -205,13 +203,35 @@ export const ADDONS: Record<"pi" | "opencode" | "antigravity", Addon> = {
     dir: () => join(getConfig().piHome, "extensions"),
     main: "memhole.js",
     files: { "memhole.js": `${MARK} pi; memhole hooks remove pi deletes it.
-// After each reply, memhole indexes this chat and syncs. agent_settled fires once pi has stopped for good,
-// after its retries and follow-ups (docs/extensions.md, "agent_start / agent_end / agent_before_settle / agent_settled").
+// Injects memhole's shared memory-first reminder without breaking prompt caching (systemPromptOptions.sections),
+// and indexes + syncs on agent_settled once pi has stopped for good after retries and follow-ups.
 import { spawn, spawnSync } from "node:child_process";
 
 ${RUN}
 
+const USE_FIRST = ${JSON.stringify(useFirstText({ whenAvailable: true }))};
+
 export default function (pi) {
+  pi.on("before_agent_start", (event) => {
+    const opts = event?.systemPromptOptions;
+    if (opts && typeof opts === "object") {
+      if (typeof opts.forceSystemPrompt === "string") {
+        if (!opts.forceSystemPrompt.includes(USE_FIRST)) {
+          opts.forceSystemPrompt = opts.forceSystemPrompt
+            ? opts.forceSystemPrompt + "\\n\\n" + USE_FIRST
+            : USE_FIRST;
+        }
+        return;
+      }
+      if (opts.sections && typeof opts.sections === "object") {
+        opts.sections.memhole = USE_FIRST;
+        return;
+      }
+    }
+    const base = typeof event?.systemPrompt === "string" ? event.systemPrompt : "";
+    if (base.includes(USE_FIRST)) return;
+    return { systemPrompt: base ? base + "\\n\\n" + USE_FIRST : USE_FIRST };
+  });
   pi.on("agent_settled", () => index());
 }
 ` },
@@ -220,17 +240,38 @@ export default function (pi) {
     dir: () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode", "plugins"),
     main: "memhole.js",
     files: { "memhole.js": `${MARK} opencode; memhole hooks remove opencode deletes it.
-// After each reply, memhole indexes this chat and syncs. session.idle fires when a session's run ends
-// (packages/opencode/src/session/status.ts).
+// Dual V1 (server()) + V2 (setup(ctx)) default export: injects memhole's shared memory-first reminder
+// and indexes + syncs when the session goes idle.
 import { spawn, spawnSync } from "node:child_process";
 
 ${RUN}
 
-export const MemholePlugin = async () => ({
-  event: async ({ event }) => {
-    if (event.type === "session.idle") index();
+const USE_FIRST = ${JSON.stringify(useFirstText({ whenAvailable: true }))};
+
+export default {
+  id: "memhole",
+  server: async () => ({
+    "experimental.chat.system.transform": async (_input, output) => {
+      if (!Array.isArray(output?.system)) return;
+      if (output.system.some((s) => typeof s === "string" && s.includes(USE_FIRST))) return;
+      output.system.push(USE_FIRST);
+    },
+    event: async ({ event }) => {
+      if (event?.type === "session.idle") index();
+    },
+  }),
+  setup: async (ctx) => {
+    if (typeof ctx?.session?.hook !== "function") return;
+    await ctx.session.hook("context", (event) => {
+      if (!Array.isArray(event?.system)) return;
+      if (event.system.some((p) => (typeof p === "string" ? p : typeof p?.text === "string" ? p.text : "").includes(USE_FIRST))) return;
+      event.system.push({ type: "text", text: USE_FIRST });
+    });
+    await ctx.session.hook("experimental.idle", () => {
+      try { index(); } catch {}
+    });
   },
-});
+};
 ` },
   },
   antigravity: {
@@ -256,7 +297,7 @@ export const MemholePlugin = async () => ({
         ui_config: { display_name: "memhole repeats", views: [{ path: "/", entrypoint: "SIDECAR_UI_ENTRYPOINT_AUX_PANE", title: "memhole repeats" }] } }, null, 2) + "\n",
       "rules/AGENTS.md": `${MARK_MD}
 
-${USE_FIRST_TEXT}
+${useFirstText()}
 
 ${AGY_PANE_TEXT}
 `,
@@ -274,7 +315,7 @@ export function addonState(agent: AddonAgent): "on" | "off" | "other" {
   return readFileSync(file, "utf8").startsWith(MARK) ? "on" : "other";
 }
 
-export type AgyStatusLineResult = "wired" | "updated" | "custom" | "invalid-json" | "unwritable" | "removed" | "none";
+export type AgyStatusLineResult = "wired" | "updated" | "unchanged" | "custom" | "invalid-json" | "unwritable" | "removed" | "none";
 
 const normPath = (p: string) => {
   const s = p.replace(/\\/g, "/");
@@ -301,29 +342,94 @@ function ownsAgyStatusLine(entry: unknown, file: string): boolean {
   return normPath(target) === normPath(file);
 }
 
-function writeSettingsAtomic(path: string, data: Record<string, unknown>): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
+function resolveTargetPath(target: string): string {
+  let lst;
   try {
-    writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n");
-    renameRetrying(tmp, path);
+    lst = lstatSync(target);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === "ENOENT") return target;
+    throw e;
+  }
+  if (!lst.isSymbolicLink()) return target;
+  try {
+    return realpathSync(target);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === "ENOENT") {
+      throw new Error(`${target} is a broken symlink; fix or remove it first`);
+    }
+    throw e;
+  }
+}
+
+const normLf = (s: string) => s.replaceAll("\r\n", "\n");
+
+function sameFile(target: string, desired: string): boolean {
+  let dest: string;
+  try { dest = resolveTargetPath(target); } catch { return false; }
+  try {
+    if (!statSync(dest).isFile()) return false;
+    return normLf(readFileSync(dest, "utf8")) === normLf(desired);
+  } catch {
+    return false;
+  }
+}
+
+function writeFileAtomic(target: string, content: string): void {
+  const dest = resolveTargetPath(target);
+  let existingMode: number | undefined;
+  try {
+    const st = statSync(dest);
+    if (st.isDirectory()) throw new Error(`${dest} is a directory`);
+    existingMode = st.mode & 0o777;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") throw e;
+  }
+  mkdirSync(dirname(dest), { recursive: true });
+  const tmp = `${dest}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tmp, content, existingMode !== undefined ? { mode: existingMode } : undefined);
+    if (existingMode !== undefined && process.platform !== "win32") chmodSync(tmp, existingMode);
+    renameRetrying(tmp, dest);
   } catch (e) {
     try { rmSync(tmp, { force: true }); } catch {}
     throw e;
   }
 }
 
+function writeSettingsAtomic(path: string, data: Record<string, unknown>): void {
+  writeFileAtomic(path, JSON.stringify(data, null, 2) + "\n");
+}
+
+function collectSkills(dir: string, prefix: string, out: Array<[string, string]>): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const full = join(dir, entry.name);
+    const rel = `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) collectSkills(full, rel, out);
+    else if (entry.isFile()) out.push([rel, readFileSync(full, "utf8")]);
+  }
+}
+
+function desiredFiles(agent: AddonAgent): Array<[string, string]> {
+  const entries: Array<[string, string]> = Object.entries(ADDONS[agent].files);
+  if (ADDONS[agent].skills && existsSync(SKILLS)) {
+    collectSkills(fileURLToPath(SKILLS), "skills", entries);
+  }
+  return entries;
+}
+
 let lastAgyStatus: AgyStatusLineResult = "none";
 export const lastAgyStatusLineResult = (): AgyStatusLineResult => lastAgyStatus;
 
-function wireAgyStatusLine(): AgyStatusLineResult {
+function wireAgyStatusLine(wireIfMissing = true): AgyStatusLineResult {
   const settingsPath = join(getConfig().antigravityHome, "settings.json");
   const file = join(ADDONS.antigravity.dir(), "statusline.mjs");
   const command = agyStatusLineCommand(file);
   let settings: Record<string, unknown> = {};
   if (existsSync(settingsPath)) {
+    let raw: string;
+    try { raw = readFileSync(settingsPath, "utf8"); } catch { return "unwritable"; }
     try {
-      const parsed = JSON.parse(readFileSync(settingsPath, "utf8"));
+      const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "invalid-json";
       settings = parsed as Record<string, unknown>;
     } catch {
@@ -332,11 +438,14 @@ function wireAgyStatusLine(): AgyStatusLineResult {
   }
   const existing = settings.statusLine;
   if (existing === undefined) {
+    if (!wireIfMissing) return "none";
     settings.statusLine = { type: "command", command, enabled: true, stack_with_default: true };
     try { writeSettingsAtomic(settingsPath, settings); return "wired"; } catch { return "unwritable"; }
   }
   if (ownsAgyStatusLine(existing, file)) {
-    settings.statusLine = { ...(existing as Record<string, unknown>), type: "command", command };
+    const cur = existing as Record<string, unknown>;
+    if (cur.type === "command" && cur.command === command) return "unchanged";
+    settings.statusLine = { ...cur, type: "command", command };
     try { writeSettingsAtomic(settingsPath, settings); return "updated"; } catch { return "unwritable"; }
   }
   return "custom";
@@ -360,17 +469,77 @@ function unwireAgyStatusLine(): AgyStatusLineResult {
   try { writeSettingsAtomic(settingsPath, settings); return "removed"; } catch { return "unwritable"; }
 }
 
+function reconcileAddon(agent: AddonAgent, mode: "add" | "sync"): { file: string; changed: boolean; statusLine?: AgyStatusLineResult } {
+  const dir = ADDONS[agent].dir();
+  const desired = desiredFiles(agent);
+  const hadStatusLineFile = agent === "antigravity" && existsSync(join(dir, "statusline.mjs"));
+  const deferStatusLine = agent === "antigravity" && mode === "sync" && !hadStatusLineFile;
+  let statusLineEntry: [string, string] | undefined;
+  let changed = false;
+  for (const [rel, text] of desired) {
+    if (deferStatusLine && rel === "statusline.mjs") {
+      statusLineEntry = [rel, text];
+      continue;
+    }
+    const target = join(dir, rel);
+    if (!sameFile(target, text)) {
+      writeFileAtomic(target, text);
+      changed = true;
+    }
+  }
+  if (agent === "antigravity") {
+    lastAgyStatus = wireAgyStatusLine(mode === "add" || !hadStatusLineFile);
+    if (statusLineEntry && lastAgyStatus !== "unwritable" && lastAgyStatus !== "invalid-json") {
+      const target = join(dir, statusLineEntry[0]);
+      if (!sameFile(target, statusLineEntry[1])) {
+        writeFileAtomic(target, statusLineEntry[1]);
+        changed = true;
+      }
+    }
+    if (lastAgyStatus === "wired" || lastAgyStatus === "updated") changed = true;
+    return { file: addonPath(agent), changed, statusLine: lastAgyStatus };
+  }
+  return { file: addonPath(agent), changed };
+}
+
 export function addAddon(agent: AddonAgent): string {
   const file = addonPath(agent);
   if (addonState(agent) === "other") throw new Error(`${file} is a file memhole did not write; move it, then run memhole hooks add ${agent} again`);
-  mkdirSync(ADDONS[agent].dir(), { recursive: true });
-  for (const [name, text] of Object.entries(ADDONS[agent].files)) {
-    mkdirSync(dirname(join(ADDONS[agent].dir(), name)), { recursive: true });
-    writeFileSync(join(ADDONS[agent].dir(), name), text);
+  return reconcileAddon(agent, "add").file;
+}
+
+export type SyncAddonsResult = {
+  updated: Array<{ agent: AddonAgent; file: string; statusLine?: AgyStatusLineResult }>;
+  current: Array<{ agent: AddonAgent; file: string; statusLine?: AgyStatusLineResult }>;
+  skipped: Array<{ agent: AddonAgent; reason: "off" | "other"; file: string }>;
+  failed: Array<{ agent: AddonAgent; file: string; error: string }>;
+};
+
+export function syncAddons(): SyncAddonsResult {
+  const updated: SyncAddonsResult["updated"] = [];
+  const current: SyncAddonsResult["current"] = [];
+  const skipped: SyncAddonsResult["skipped"] = [];
+  const failed: SyncAddonsResult["failed"] = [];
+  for (const agent of Object.keys(ADDONS) as AddonAgent[]) {
+    const file = addonPath(agent);
+    try {
+      const state = addonState(agent);
+      if (state !== "on") {
+        skipped.push({ agent, reason: state, file });
+        continue;
+      }
+      const res = reconcileAddon(agent, "sync");
+      if (res.statusLine === "unwritable") {
+        failed.push({ agent, file: res.file, error: "could not write agy settings.json" });
+        continue;
+      }
+      const row = { agent, file: res.file, ...(res.statusLine ? { statusLine: res.statusLine } : {}) };
+      (res.changed ? updated : current).push(row);
+    } catch (e) {
+      failed.push({ agent, file, error: (e as Error).message });
+    }
   }
-  if (ADDONS[agent].skills && existsSync(SKILLS)) cpSync(SKILLS, join(ADDONS[agent].dir(), "skills"), { recursive: true, force: true });
-  if (agent === "antigravity") lastAgyStatus = wireAgyStatusLine();
-  return file;
+  return { updated, current, skipped, failed };
 }
 
 export function removeAddon(agent: AddonAgent): boolean {

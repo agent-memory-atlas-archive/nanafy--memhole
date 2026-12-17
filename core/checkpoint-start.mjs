@@ -187,7 +187,7 @@ function renderBeam(turns, g, dumpPath, level, prev) {
     for (const a of shown) lines.push(`- [${hhmm(a.ts)}] ${clip(a.text, L.askClip)}`);
   }
 
-  const footer = ["", `**Full chronological dump:** ${dumpPath}`, "Read it for what actually happened. Before proposing a NEW direction, `memory_search` it (oldest-first) — don't re-derive a past conclusion. `/checkpoint` for a verified deep pass."].join("\n");
+  const footer = ["", `**Full chronological dump:** ${dumpPath}`, "Read it for what actually happened. Before proposing a NEW direction, check its history with `memory_timeline` — don't re-derive a past conclusion. `/checkpoint` for a verified deep pass."].join("\n");
   let body = lines.join("\n");
   if (body.length + footer.length + 1 > L.cap) {
     body = body.slice(0, Math.max(0, L.cap - footer.length - 30)) + "\n… (truncated — see full dump)";

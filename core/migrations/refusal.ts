@@ -1,18 +1,36 @@
 import Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import { resolve } from "node:path";
+import { makeBackend } from "../backend.ts";
+import { chunkText } from "../chunk.ts";
 import { getConfig } from "../config.ts";
+import { defaultEncoder } from "../encoder.ts";
 import { ALL_LANES } from "../lanes.ts";
 import { CONE_DIM, CONE_MODEL, CONE_THRESHOLD, MAX_SOFT_REFUSAL_CHARS, REFUSAL_CUE, isHardRefusal, refusalConeScore, refusalLoopIds } from "../refusal.ts";
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
-const idsIdx = args.indexOf("--ids");
-const extraIds = idsIdx >= 0 && args[idsIdx + 1]
-  ? args[idsIdx + 1].split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0)
-  : [];
-const dbArg = args.find((a, i) => !a.startsWith("-") && (idsIdx < 0 || i !== idsIdx + 1));
+const idList = (flag: string) => {
+  const at = args.indexOf(flag);
+  return at < 0 ? [] : (args[at + 1] ?? "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+};
+const extraIds = idList("--ids");
+const dbArg = args.find((a, i) => !a.startsWith("-") && !["--ids", "--restore"].includes(args[i - 1]));
 const dbPath = resolve(dbArg ?? getConfig().dbPath);
+
+if (args.includes("--restore")) {
+  const be = makeBackend(dbPath);
+  const rows = be.refusalDocs(idList("--restore"));
+  console.log(`target db: ${dbPath}\n  archived turns to restore: ${rows.length}`);
+  for (const r of rows) console.log(`  #${r.id} [${r.agent}/${r.project}] :: ${r.text.replace(/\n/g, " ").slice(0, 110)}`);
+  if (apply && rows.length) {
+    const perRow = rows.map((r) => chunkText(r.text));
+    be.restoreRefusals(rows, perRow, (await defaultEncoder.embedDocs(perRow.flat())).map((v) => Array.from(v)));
+    console.log(`\napplied. restored ${rows.length}`);
+  } else if (!apply) console.log("\nDRY RUN — nothing changed. Re-run with --apply");
+  be.close();
+  process.exit(0);
+}
 
 const db = new Database(dbPath, { fileMustExist: true });
 sqliteVec.load(db);

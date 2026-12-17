@@ -35,7 +35,7 @@ const ok = (cond: boolean, msg: string) => { console.log(`${cond ? "ok  " : "FAI
 try {
   ok(isHardRefusal("API Error: Opus 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup)."), "Gate 1 catches safeguard API Error");
   ok(isHardRefusal("API Error: 529 Overloaded."), "Gate 1 catches synthetic API Error");
-  ok(isHardRefusal("This was stopped by a safety classifier [general_harms]."), "Gate 1 catches classifier block");
+  ok(!isHardRefusal("The batch was stopped by a safety classifier, so I am splitting it."), "Gate 1 spares a reply that reports a block");
   ok(!isHardRefusal("I can't start /browser myself — slash commands must be typed by you."), "Gate 1 spares normal technical note");
 
   const basis = coneBasis();
@@ -75,6 +75,7 @@ try {
     { type: "assistant", uuid: "a2", sessionId: "s1", timestamp: "2026-12-14T18:01:00Z", isApiErrorMessage: true, message: { model: "<synthetic>", stop_reason: "refusal", content: "API Error: Opus 5.5's safeguards flagged this message." } },
     { type: "user", uuid: "u2", sessionId: "s1", timestamp: "2026-12-14T18:01:30Z", message: { content: "why did you refuse me??" } },
     { type: "assistant", uuid: "a3", sessionId: "s1", timestamp: "2026-12-14T18:02:00Z", message: { content: "I can't extract the complete copyrighted Witch model from the game." } },
+    { type: "assistant", uuid: "a5", sessionId: "s1", timestamp: "2026-12-14T18:20:00Z", message: { content: "The shield catches errors such as `API Error:` or `stopped by a safety classifier` [general_harms]. The torso dent is fixed." } },
     { type: "assistant", uuid: "a4", sessionId: "s1", timestamp: "2026-12-14T18:05:00Z", message: { content: "Blender Pose Mode confirmed rotating her head moves the mesh." } },
   ];
   const sessionFile = join(proj, "s1.jsonl");
@@ -100,6 +101,14 @@ try {
     ok(byKey.get("a3").kind === "refusal" && byKey.get("a3").nc === 0, "Gate 2 soft refusal a3 archived with 0 chunks");
     ok(byKey.get("u2").kind === "refusal" && byKey.get("u2").nc === 0, "Gate 3 loop user turn u2 archived with 0 chunks");
     ok(byKey.get("a4").kind === "conversation" && byKey.get("a4").nc > 0, "later real finding a4 stays searchable");
+
+    ok(byKey.get("a5").kind === "conversation" && byKey.get("a5").nc > 0, "a real answer that quotes an error phrase stays searchable");
+
+    const [arch] = be.refusalDocs([byKey.get("a3").id, byKey.get("a1").id]);
+    be.restoreRefusals([arch], [[arch.text]], [Array.from(neutral)]);
+    const back = (be as any).db.prepare("SELECT kind, (SELECT COUNT(*) FROM chunks c WHERE c.doc_id = d.id) nc FROM docs d WHERE id = ?").get(byKey.get("a3").id) as any;
+    ok(back.kind === "conversation" && back.nc === 1 && (be as any).db.prepare("SELECT COUNT(*) n FROM fts JOIN chunks c ON c.id = fts.rowid WHERE fts MATCH 'copyrighted' AND c.doc_id = ?").get(byKey.get("a3").id).n === 1, "a restored turn is searchable again");
+    be.archiveRefusals([byKey.get("a3").id]);
 
     const z = zoom(be, byKey.get("a1").id, { before: 4, after: 4 });
     const zIds = new Set(z?.window.map((w) => w.id) ?? []);

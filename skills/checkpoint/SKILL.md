@@ -27,11 +27,11 @@ The SessionStart hook already beamed in the **raw chronology** (the user's asks 
 
 ## Depth (arg)
 
-Match the effort to what was asked (`$ARGUMENTS` = `skim` | `balanced` | `heavy`, default `balanced`). The memory chain (`memory_search` → `memory_zoom` / `memory_about`) is the reconstruction spine at **every** level — depth changes **how many searches you run**, not whether you use it. These are **floors, not targets** — one lazy `memory_search` is a failed checkpoint:
+Match the effort to what was asked (`$ARGUMENTS` = `skim` | `balanced` | `heavy`, default `balanced`). The memory chain (`memory_timeline` / `memory_search` → `memory_zoom` / `memory_about`) is the reconstruction spine at **every** level — depth changes **how many searches you run**, not whether you use it. These are **floors, not targets** — one lazy `memory_search` is a failed checkpoint:
 
 - **skim** — **≥2 searches**: the open thread in one `memory_timeline` call + the last few asks (+ git real-state *if* a repo). `memory_zoom` the top hit. Answer in ~3 lines.
 - **balanced** — **≥5 searches**: the open thread over time (`memory_timeline` with several queries), a loop-check per next-action, a drift-check per load-bearing number (see Procedure). `memory_zoom` every load-bearing hit; reconcile with git *if* a repo; produce the four-section output.
-- **heavy** — **≥8 searches**: balanced + the multi-session reversal walk (`memory_search` across sessions oldest-first) + **`memory_about` on EVERY named artifact** (file / `file.ts:line` / ticket / PR the hits surface) + any ledger the chain surfaces. Use when the arc spans sessions or a claim smells reversed (the beam only covers the last one).
+- **heavy** — **≥8 searches**: balanced + the multi-session reversal walk (`memory_timeline` across sessions, `chat` walk on the main session, batch `memory_zoom` `ids`) + **`memory_about` on EVERY named artifact** (file / `file.ts:line` / ticket / PR the hits surface) + any ledger the chain surfaces. Use when the arc spans sessions or a claim smells reversed (the beam only covers the last one).
 
 If you finish below the floor, you have not checkpointed — keep searching. Each different query of a `memory_timeline` call counts as one search, and it is the fastest way to walk an arc: several angles come back as one dated list. The count is the point: this skill is worthless if it collapses to one query.
 
@@ -41,7 +41,7 @@ A checkpoint that is confidently wrong is worse than none, because it gets acted
 
 So: **never state an outcome you have not verified against an artifact.** Not from the beam, not from my own last turn, not from a recalled summary. The raw dump tells you what was *attempted*; you must confirm what *happened*.
 
-**Reconstruct from the conversation record, not the folder.** The memory readers (`memory_search` → `memory_zoom` / `memory_about`) plus the beamed dump ARE the source of truth for what happened. Do **not** browse or `Read` documents in the project folder to infer the last session — that reads a *different object* and cites it confidently, the exact harm above. If verifying a specific claim needs a file's current content, resolve it through `memory_about <identifier>` (which reads the file on the memory rail) — never a blind folder `Read`.
+**Reconstruct from the conversation record, not the folder.** The memory readers (`memory_timeline` / `memory_search` → `memory_zoom` / `memory_about`) plus the beamed dump ARE the source of truth for what happened. Do **not** browse or `Read` documents in the project folder to infer the last session — that reads a *different object* and cites it confidently, the exact harm above. If verifying a specific claim needs a file's current content, resolve it through `memory_about <identifier>` (which reads the file on the memory rail) — never a blind folder `Read`.
 
 ## Procedure
 
@@ -59,7 +59,7 @@ So: **never state an outcome you have not verified against an artifact.** Not fr
    - **Resolve every named artifact** via `memory_about` on any file / `file.ts:127` / ticket / PR the hits name (heavy: *all* of them). Read the states honestly: `sources_unavailable` ≠ absence; `stale` = the claim rotted. A decisions/ledger doc (`VERIFIED-FACTS.md`, an ADR dir) matters **only if the chain surfaces it** — then read it via `memory_about`, and it outranks any prose summary including mine. Do not go hunting the folder for one.
 4. **Check real state — git if this is a repo.** If a git repo: `git log @{u}..HEAD` (unpushed — "exists only on disk"), `gh pr view` / `gh pr status` (is the PR actually moving?), `git status`. Reconcile: if the beam or a summary says something was "done" but it's unpushed / the PR is stuck / a file line is `stale`, **reality wins — flag the gap loudly.** **If this is not a repo:** there is no git reality — the reality is the transcript. Verify via the memory chain (step 3) and resolve any specific artifact with `memory_about`. Do **not** substitute a folder-document scan for the missing git.
 5. **Hunt for circles, contradictions & facts that changed — the highest-value step.** Sessions waste days re-deriving settled conclusions and reversing numbers; catching that is worth more than any status list. This is the *semantic* detection the auto-beam deliberately does NOT attempt (a regex version produced false churn). Do it here, over real search:
-   - **Loops:** for each *next direction* you're about to propose, `memory_search` it **oldest-first** across the project — was this already concluded, tried, or *disproven*? A topic re-opened after a `⏳ gap` / `### ─── date ───` divider in the dump is a circle in progress — name it.
+   - **Loops:** for each *next direction* you're about to propose, check its history with `memory_timeline` across the project — was this already concluded, tried, or *disproven*? A topic re-opened after a `⏳ gap` / `### ─── date ───` divider in the dump is a circle in progress — name it.
    - **Facts that changed:** for each number/claim that matters (a recall %, a cost, a verdict), `memory_search` it and read the **actual values across dated hits** — did it move (18.9% → 46.7%)? If so, present the *timeline* with real deltas (step 1), not one value, and flag it as unstable. This works because you (an LLM) can tell which number is which metric — the thing regex could not.
    - **Ledger, if one happens to exist** (`VERIFIED-FACTS.md`, a decisions doc): read it — it outranks any prose. But do not depend on it; `memory_search` is the universal path.
    - Every circle/contradiction/change claim needs a **citation** (date + `path`/id). An *un*cited "you already solved this" or "this flip-flopped" is itself bad steering — the exact harm; don't emit one.
@@ -67,7 +67,7 @@ So: **never state an outcome you have not verified against an artifact.** Not fr
 6. **Coverage self-check — before you write a word of output.** Account for the sweep, or you skipped it:
    - Did I hit the depth **floor** (skim ≥2 / balanced ≥5 / heavy ≥8 searches)?
    - Did I walk the open thread over time with `memory_timeline`?
-   - Did I `memory_search` **each** next-action I'm about to propose (loop-check) and **each** load-bearing number (drift-check)?
+   - Did I check **each** next-action I'm about to propose (loop-check with `memory_timeline` / `memory_search`) and **each** load-bearing number (drift-check)?
    - Did I `memory_zoom` every load-bearing hit (no snippet-only claims), and `memory_about` every named artifact?
 
    If any answer is no, go back and search — do not write the output yet. This step exists because the failure mode is a single lazy query dressed up as a checkpoint.
@@ -82,9 +82,9 @@ Lead with the conclusion, then four sections, tight:
 
 Then stop; offer to do a next action rather than doing it unprompted. If you could not verify something, say "unverified" next to it — never launder a guess into a fact.
 
-End with a one-line **coverage footer** so the sweep is visible and a lazy run is obvious at a glance: `_searched N queries (recent+oldest); loop-checked M next-actions; drift-checked K numbers; zoomed Z hits; resolved A artifacts._` If those numbers are near zero, the checkpoint didn't happen — that's the signal, for you and for me.
+End with a one-line **coverage footer** so the sweep is visible and a lazy run is obvious at a glance: `_searched N queries (timeline+search); loop-checked M next-actions; drift-checked K numbers; zoomed Z hits; resolved A artifacts._` If those numbers are near zero, the checkpoint didn't happen — that's the signal, for you and for me.
 
 > **A Stop hook enforces the floor.** `core/checkpoint-gate.mjs` counts your *actual* `memory_search`
-> tool calls this turn; if you're under the depth floor it blocks the stop and tells you to keep
+> and `memory_timeline` calls this turn (each unique query in `memory_timeline` counts as one search); if you're under the depth floor it blocks the stop and tells you to keep
 > searching (the bar eases each round, then releases). So the footer can't be fudged — do the
 > searches for real. If you get blocked, run the missing part of the battery and finish.

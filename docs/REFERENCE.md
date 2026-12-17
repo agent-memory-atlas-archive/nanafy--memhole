@@ -156,9 +156,10 @@ Reading an agent's saved chats and adding features inside that agent are separat
 
 | Feature | Claude Code | Codex | Antigravity CLI | pi / opencode | Other MCP clients |
 |---|---|---|---|---|---|
-| The 12 memory tools | Yes | All but `memory_forget` | Yes; forget takes a whole chat | All but `memory_forget`, through MCP | Through MCP; client must expose the tools |
+| The 13 memory tools | Yes | All but `memory_forget` | Yes; forget takes a whole chat | All but `memory_forget`, through MCP | Through MCP; client must expose the tools |
 | Reads this agent's saved chats | Yes | Yes | Yes | Yes, both readers | No reader for other agents |
 | Indexes after replies | Plugin; every reply on 2.1.287+ | Trusted hooks | Plugin | Install the indexing add-on | At MCP startup or run `memhole index` |
+| Memory-first reminder | 2.1.287+ mod | Trusted startup hook | Plugin `rules/AGENTS.md` | Add-on hook (when tools are available) | No automatic injection |
 | Previous-session timeline | Yes | Trusted startup hook | Plugin | No automatic injection | No automatic injection |
 | Restores memory references after compaction | Yes | Trusted hooks | Plugin | No | No |
 | Numeric and quoted `@mem:` prompt references | 2.1.287+ | Trusted prompt hook; tool fallback on deadline | Plugin | Use the memory tools | Use the memory tools |
@@ -173,7 +174,11 @@ Reading an agent's saved chats and adding features inside that agent are separat
 for Windows checks of the installed plugin, the repeats inbox, and trusted lifecycle hooks.
 For pi 1.4.0 and opencode 1.19.5, the October 31–November 1 runs exercised real programs on Windows
 and Linux (WSL): MCP search, saved-chat ingestion and the indexing add-ons. Those were short smoke
-chats with scripted model replies, not long working sessions. Their saved files also have repeatable
+chats with scripted model replies, not long working sessions. The pi `before_agent_start` reminder
+was also verified in Node against installed `@earendil-works/pi-coding-agent` 1.6.1 (`ExtensionRunner`
++ `buildSystemPromptState`). OpenCode's dual V1 (`server()`) + V2 (`setup()`) add-on hooks are verified
+by unit tests against the OpenCode 1.19.6 and 2.6.1 plugin APIs, not against a live OpenCode binary.
+Their saved files also have repeatable
 [pi](../tests/pi.test.mts), [opencode](../tests/opencode.test.mts) and [add-on](../tests/addons.test.mts) tests.
 Other versions and native macOS pi/opencode runs have not been verified. Cursor and other MCP clients
 have connection examples, but no recorded native acceptance test here.
@@ -199,7 +204,7 @@ Code. It does what the shell hooks cannot do:
 
 - The tools that read, `memory_private` and `memory_repeats_mark` run without a permission prompt.
   A deny rule of yours still applies. The tools that change settings, index or forget still ask.
-- It tells the model, in every request, to call `memory_search` before it answers.
+- It tells the model, in every request, to check memory first (`memory_timeline` for history, `memory_search` for one fact, `memory_about` for files/tickets/PRs, `memory_zoom` to open key hits).
 - `memory_search`, `memory_timeline`, `memory_zoom` and `memory_about` are listed up front. The model calls them without
   a ToolSearch step first.
 - If the conversation used them, a compaction must keep each hit's id, date and fact in its summary,
@@ -250,7 +255,7 @@ codex plugin marketplace add nanafy/memhole
 codex plugin add memhole@nanafy
 ```
 
-Codex gets 12 of the 13 tools (`memory_forget` works only in Claude Code) and six skills: setup, private, checkpoint, save, repeats
+Codex gets 12 of the 13 tools (`memory_forget` works in Claude Code and Antigravity) and six skills: setup, private, checkpoint, save, repeats
 and search. Its separate `hooks/codex.json` supplies session-start history, ongoing
 indexing, compaction evidence and memory references. The automatic drafts
 and the `/memhole repeats` pane are Claude Code only. Review and trust these
@@ -465,7 +470,7 @@ background, so a chat that ended while no server ran is indexed, and it download
 are missing. That download is about 400 MB, and pi and opencode both give up on a tool call after 60
 seconds unless its `timeout` is raised, so the first search can fail while it runs. Try again once
 `memory_stats` says `models: cached`. The
-sweep reads what the plugin reads: Claude Code, Codex, pi and opencode chats, Claude's memory notes and your notes
+sweep reads what the plugin reads: Claude Code, Codex, Antigravity, pi and opencode chats, Claude's memory notes and your notes
 folders. With [sync](#sync-across-machines) on, it also sends and pulls, so every machine searches the
 same index.
 
@@ -478,23 +483,26 @@ in Claude Code and Codex, add the add-on for the agent once:
 memhole hooks add pi         # writes memhole.js into pi's extensions folder
 memhole hooks add opencode   # writes memhole.js into opencode's plugins folder
 memhole hooks add antigravity  # writes a memhole plugin into agy's plugins folder
+memhole hooks sync           # refreshes every installed add-on in place from this memhole version
 memhole hooks                # which add-ons are on
 memhole hooks remove pi      # deletes it again
 ```
 
-| Agent | File | Runs `memhole index` on |
+| Agent | File | Hooks wired |
 |---|---|---|
-| pi | `$PI_CODING_AGENT_DIR/extensions/memhole.js`, or `~/.pi/agent/extensions/memhole.js` | `agent_settled`, once pi has stopped for good, after its retries and follow-ups |
-| opencode | `$XDG_CONFIG_HOME/opencode/plugins/memhole.js`, or `~/.config/opencode/plugins/memhole.js` on every system | `session.idle`, when a session's run ends |
-| Antigravity CLI (agy) | the folder `~/.gemini/config/plugins/memhole/`, beside `antigravityHome` | `Stop`, when the agent stops |
+| pi | `$PI_CODING_AGENT_DIR/extensions/memhole.js`, or `~/.pi/agent/extensions/memhole.js` | `before_agent_start` (shared memory-first reminder via `systemPromptOptions.sections`) and `agent_settled` (`memhole index`) |
+| opencode | `$XDG_CONFIG_HOME/opencode/plugins/memhole.js`, or `~/.config/opencode/plugins/memhole.js` on every system | Dual V1+V2 default export: V1 `experimental.chat.system.transform` + `session.idle`; V2 session `context` + `experimental.idle` |
+| Antigravity CLI (agy) | the folder `~/.gemini/config/plugins/memhole/`, beside `antigravityHome` | `SessionStart` (`recap`), `PreInvocation` (`handles` + `compacted`), `Stop` (`memhole index`), plus always-on `rules/AGENTS.md` |
 
 Each agent loads every file in that folder when it starts, so restart it after an add, or run `/reload` in
 pi. The add-on starts `memhole` by name, so the command must be on the agent's `PATH`. It starts with no
 window on Windows and outlives an agent that exits after one reply, such as `pi -p` or `opencode run`.
 `memhole hooks add` replaces its own older copy, and refuses to replace or delete a file of yours at the
-same path. Claude Code and Codex need none: the plugin's hooks do this for them.
+same path. `memhole hooks sync` updates every installed add-on (`pi`, `opencode`, `antigravity`) atomically
+in place without deleting custom files beside memhole's managed files or re-enabling a status line you removed. Claude Code and Codex
+need none: the plugin's hooks do this for them.
 
-The agy plugin holds five files and memhole's skills: `plugin.json`, `mcp_config.json`, which starts
+The agy plugin holds seven files (`plugin.json`, `mcp_config.json`, `hooks.json`, `hook.mjs`, `statusline.mjs`, `sidecars/pane/sidecar.json`, `rules/AGENTS.md`) and memhole's skills: `mcp_config.json` starts
 `memhole mcp` as agy's tool server with `MEMHOLE_SAVE_FOR=antigravity`, so a repeat saved there lands where
 agy loads it (a skill in `~/.gemini/config/skills`, a rule in `~/.gemini/config/rules` with agy's
 `trigger: always_on` frontmatter, a project's in `.agents/skills` and `.agents/rules`), and the saved list and
@@ -624,11 +632,13 @@ memhole saved remove <file>         # asks first; --yes skips the question
 
 When a model hits a false-positive refusal, indexing it turns one bad reply into context that later chats repeat. memhole filters refusals out of search, `memory_zoom` neighbor windows and session-start recaps across all five agents (Claude Code, Codex, Antigravity, pi and opencode):
 
-- **Hard refusals:** API safeguard errors, refusal stop reasons and synthetic refusal events.
+- **Hard refusals:** Replies that open with `API Error:`, refusal stop reasons and synthetic refusal events. A normal answer that quotes an error stays in search.
 - **Soft refusals:** Short policy, copyright or dual-use refusals scored locally against a 4-axis refusal cone in the same `embeddinggemma-300m` embedding pass, with no extra model call.
 - **Retry loops:** Short follow-up retries and arguments within five minutes of a refusal in the same session.
 
-Filtered turns are archived as `kind = 'refusal'` rather than deleted: their raw text stays in `docs`, while their search chunks, vectors and keyword entries are dropped. To clean an index built before 1.15.0 in a clone of the repo, run `npm run migrate:refusal` for a dry run, then `npm run migrate:refusal -- --apply` to apply it.
+Filtered turns are archived as `kind = 'refusal'` rather than deleted: their raw text stays in `docs`, while their search chunks, vectors and keyword entries are dropped. To clean an index built before 1.15.0 in a clone of the repo, run `npm run migrate:refusal` for a dry run, then `npm run migrate:refusal -- --apply` to apply it. To put archived turns back in search, run `npm run migrate:refusal -- --restore 4211,4212 --apply`.
+
+A work update with one refusal sentence in it stays in search, because hiding it would hide the work too.
 
 ## Forgetting and private turns
 
@@ -861,7 +871,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.17.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.19.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000
@@ -873,7 +883,7 @@ The image is public, so no login is needed to pull it. Each machine then runs `m
 
 - **Upgrade:** `git fetch --depth 1 origin tag v<new>`, `git checkout v<new>`, then
   `docker compose up -d --force-recreate`, which also makes Caddy read a changed `Caddyfile`. Each
-  release's `compose.yaml` names its own image tag (`:1.17.0`; `:1.17` follows the newest 1.17.x); there is
+  release's `compose.yaml` names its own image tag (`:1.18.0`; `:1.18` follows the newest 1.18.x); there is
   no `latest`. The accounts and vaults stay in the `mem-sync_mem-sync` volume, also across 1.7.0, where
   the image's name changes and the service and volume names do not.
 - **Back up:** `docker compose exec mem-sync memhole sync serve --backup /backups/2026-10-28` writes the

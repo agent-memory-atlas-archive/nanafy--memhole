@@ -1262,7 +1262,9 @@ export default class MemoryHero extends React.Component {
           <a href="#" onClick={this.rewind} style={S("display:flex;align-items:center;gap:4px;font-weight:700;font-size:20px;letter-spacing:-0.04em;color:var(--fg,#0E0D0C);pointer-events:auto")}>memhole<span style={S("display:inline-block;width:9px;height:18px;background:var(--logo,#FF8F3F)")} /></a>
           <nav style={S("display:flex;gap:clamp(14px,2.4vw,28px);font-size:14px;pointer-events:auto")}>
             <a href="/docs/" style={S("color:var(--mut,#5F5B55)")}>{UI.nav.docs}</a>
-            <a href={REPO_URL} style={S("color:var(--mut,#5F5B55)")}>{UI.nav.github}</a>          </nav>
+            <a href="/blog/" style={S("color:var(--mut,#5F5B55)")}>{UI.nav.blog}</a>
+            <a href={REPO_URL} style={S("color:var(--mut,#5F5B55)")}>{UI.nav.github}</a>
+          </nav>
         </header>
       </div>
     );

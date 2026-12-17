@@ -72,6 +72,7 @@ async function claudePlugin(out) {
  for(const name of readdirSync(join(root,'hooks')).filter(n=>n==='hooks.json' || (n.endsWith('.ts') && !n.endsWith('.test.ts')))){
   cpSync(join(root,'hooks',name),join(out,'hooks',name));lf(join(out,'hooks',name));
  }
+ cpSync(join(root,'core/use-first.mjs'),join(out,'hooks/use-first.ts'));lf(join(out,'hooks/use-first.ts'));
  cpSync(join(root,'scripts/win'),join(out,'scripts/win'),{recursive:true});
  const plain=Object.fromEntries(PLAIN_PROGRAMS.map(name=>['programs/'+name,join(root,PLUGIN_PROGRAMS[name])]));
  await build({...bundleOptions,outdir:out,external:['tsx'],entryPoints:{'scripts/entry':join(root,'scripts/entry.mjs'),

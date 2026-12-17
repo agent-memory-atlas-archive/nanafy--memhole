@@ -244,6 +244,23 @@ if (!existsSync(bundle)) {
   ok(stale.status === 1 && readFileSync(join(answerHome, "repeats-drafts", "rule", "keyed-rule.md"), "utf8") === "Say it plainly.\n",
     "a second client cannot overwrite an inbox draft using --new-only");
 
+  const hooksBox = mkdtempSync(join(tmpdir(), "ms-hooks-cli-"));
+  process.on("exit", () => { try { rmSync(hooksBox, { recursive: true, force: true }); } catch {  } });
+  const hooksEnv = { ...isolated, MEMHOLE_HOME: join(hooksBox, "home"), PI_CODING_AGENT_DIR: join(hooksBox, "pi"), XDG_CONFIG_HOME: join(hooksBox, "xdg"), MEMHOLE_ANTIGRAVITY_HOME: join(hooksBox, "gemini", "antigravity-cli") };
+  ok(run(["hooks", "add", "pi"], hooksEnv).status === 0 && run(["hooks", "add", "antigravity"], hooksEnv).status === 0, "shipped hooks add installs pi and antigravity");
+  const piExt = join(hooksBox, "pi", "extensions", "memhole.js");
+  writeFileSync(piExt, "// Written by memhole hooks add pi\n// old\n");
+  const syncOk = run(["hooks", "sync", "--json"], hooksEnv);
+  const syncJson = syncOk.status === 0 ? JSON.parse(syncOk.stdout) : null;
+  ok(syncOk.status === 0 && syncJson?.updated?.some((r: { agent: string }) => r.agent === "pi") && syncJson?.current?.some((r: { agent: string }) => r.agent === "antigravity") && syncJson?.skipped?.some((r: { agent: string; reason: string }) => r.agent === "opencode" && r.reason === "off"),
+    `shipped hooks sync --json updates stale pi and reports current/skipped (exit ${syncOk.status})`);
+  const agyAgents = join(hooksBox, "gemini", "config", "plugins", "memhole", "rules", "AGENTS.md");
+  rmSync(agyAgents); mkdirSync(agyAgents);
+  const syncFail = run(["hooks", "sync", "--json"], hooksEnv);
+  const failJson = syncFail.stdout ? JSON.parse(syncFail.stdout) : null;
+  ok(syncFail.status === 1 && failJson?.failed?.some((r: { agent: string }) => r.agent === "antigravity"), `shipped hooks sync exits 1 on partial failure (exit ${syncFail.status})`);
+  ok(run(["hooks", "sync", "extra"], hooksEnv).status === 2 && run(["hooks", "sync", "--k", "5"], hooksEnv).status === 2, "shipped hooks sync returns usage exit 2 on invalid args/flags");
+
   const linkDir = mkdtempSync(join(tmpdir(), "ms-link-"));
   try {
     const link = join(linkDir, "memhole.mjs");
@@ -262,5 +279,14 @@ if (!existsSync(bundle)) {
 
 const codexDelete=parseArgs(['rm','17','--codex-index-only','--yes']);
 ok(codexDelete.cmd==='rm' && codexDelete.codexIndexOnly===true && codexDelete.yes,'Codex local index-only deletion has an explicit flag');
+
+const hs = parseArgs(["hooks", "sync"]), hsj = parseArgs(["hooks", "sync", "--json"]);
+ok(hs.cmd === "hooks" && hs.verb === "sync" && !hs.json && hsj.cmd === "hooks" && hsj.verb === "sync" && hsj.json, "hooks sync parses with and without --json");
+ok(throws(() => parseArgs(["hooks", "sync", "pi"]), /takes no arguments/), "hooks sync rejects extra positional args");
+ok(throws(() => parseArgs(["hooks", "sync", "--k", "5"]), /does not accept --k/), "hooks sync rejects unsupported flags");
+const hsl = parseArgs(["--", "hooks", "sync"]), hsw = parseArgs(["--whole", "hooks", "sync"]);
+ok(hsl.cmd === "search" && hsl.args.query === "hooks sync" && hsw.cmd === "search" && hsw.args.depth === "whole" && hsw.args.query === "hooks sync",
+  "-- hooks sync and --whole hooks sync stay searches");
+ok(USAGE.includes("hooks") && USAGE.includes("sync"), "usage documents hooks sync");
 console.log(failed ? `\n${failed} FAILED` : "\nall cli tests passed");
 process.exit(failed ? 1 : 0);

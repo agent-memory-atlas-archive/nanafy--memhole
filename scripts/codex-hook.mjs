@@ -12,6 +12,7 @@ import { askedCount } from '../core/names.mjs';
 import { readHookInput } from '../core/hook-input.mjs';
 import {verifiedRuntime} from '../core/runtime.mjs';
 import {reminderDue, takeReminder} from '../core/repeat-reminder.mjs';
+import { codexSessionContext } from '../core/use-first.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const packaged=existsSync(join(root,'runtime.json'));
@@ -105,7 +106,7 @@ export function handleHook(hook, { deadline: suppliedDeadline } = {}) {
     Array.isArray(config.index?.tools) && config.index.tools.length>0;
   if (!['SessionStart','PreCompact','Stop','UserPromptSubmit'].includes(event) && !capture) return;
   let context = '';
-  if (event === 'SessionStart') context = 'mem: this Codex workspace is registered for private-folder checks. Use memory_timeline, memory_search, memory_zoom and memory_about to recall earlier work. /memhole:checkpoint reconstructs a verified handoff; /memhole:save saves a repeated workflow or rule.\n';
+  if (event === 'SessionStart') context = codexSessionContext();
   const promptWork = event !== 'UserPromptSubmit' || /@mem:(?:\d+\b|"[^"\r\n]{1,300}")/.test(String(hook.prompt ?? ''));
   const remaining = Math.min(6000, deadline - Date.now() - 500);
   const worker=indexWorker(runtime);

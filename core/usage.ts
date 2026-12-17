@@ -41,7 +41,7 @@ export const USAGE = `usage:
   memhole handles < hook.json
   memhole compacted < hook.json
   memhole pane [--port N] [--project FOLDER] [--agent claude|antigravity]
-  memhole hooks [add|remove pi|opencode|antigravity] [--json]
+  memhole hooks [add|remove pi|opencode|antigravity | sync] [--json]
   memhole --version
 
 Searches your Claude Code, Codex, pi, opencode and Antigravity history by meaning and keyword. A hit shows
@@ -108,7 +108,7 @@ plugin does for Claude Code and Codex; "hooks add opencode" does the same for op
 chat starts, "memhole recap": the last chat in that folder, read from the hook JSON on
 standard input, "memhole handles": what each @mem handle in a prompt points at, and "memhole compacted": the
 memory searches the last agy compaction of the chat dropped. "memhole pane" serves the repeats inbox (Drafts,
-In use and Stash) as a web page on 127.0.0.1, which the agy plugin shows beside the chat; run by hand, it opens in the browser and saves for Claude Code unless --agent names antigravity. "hooks remove" takes one away, and alone it shows which are on. A query that starts with
+In use and Stash) as a web page on 127.0.0.1, which the agy plugin shows beside the chat; run by hand, it opens in the browser and saves for Claude Code unless --agent names antigravity. "hooks sync" updates every installed add-on in place from the current package without touching custom files. "hooks remove" takes one away, and alone it shows which are on. A query that starts with
 "zoom", "repeats", "saved", "setup", "folders", "config", "rm", "hide", "private", "sync", "mcp", "index", "recap",
 "handles", "compacted", "pane" or "hooks" is a search unless it is one of the forms above; "--" also ends flag parsing.`;
 

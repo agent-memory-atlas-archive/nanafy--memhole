@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Why indexing raw chats beats write-time LLM memory | memhole</title>
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+    <meta
+      name="description"
+      content="Why indexing raw coding-agent chats beats write-time LLM memory on cost and fidelity, two production failure modes (wire bloat and refusal poisoning), and native MCP benchmarks against MemPalace."
+    />
+    <link rel="canonical" href="https://memhole.dev/blog/raw-chats-vs-llm-memory/" />
+    <meta name="theme-color" content="#F4F2EE" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="memhole" />
+    <meta property="og:url" content="https://memhole.dev/blog/raw-chats-vs-llm-memory/" />
+    <meta property="og:title" content="Why indexing raw chats beats write-time LLM memory, and how it beat a 60k-star tool on token efficiency" />
+    <meta
+      property="og:description"
+      content="Indexing raw dated coding-agent transcripts locally instead of running a write-time LLM summarizer: architecture, real failure modes, code, and head-to-head benchmarks against MemPalace."
+    />
+    <meta property="og:image" content="https://memhole.dev/blog/cover.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Why indexing raw chats beats write-time LLM memory" />
+    <meta name="twitter:image" content="https://memhole.dev/blog/cover.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Fragment+Mono&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f4f2ee;
+        --surface: #ece9e2;
+        --ink: #181715;
+        --muted: #5a564e;
+        --line: #d8d3c9;
+        --code-bg: #1c1b19;
+        --code-ink: #eeeae2;
+        --accent: #181715;
+      }
+      * { box-sizing: border-box; }
+      html { background: var(--bg); color: var(--ink); font-family: "Sora", system-ui, -apple-system, sans-serif; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+      body { margin: 0; padding: 0 20px 80px; }
+      header { max-width: 720px; margin: 0 auto; padding: 24px 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+      .brand { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; letter-spacing: -0.04em; color: var(--ink); text-decoration: none; font-size: 20px; }
+      .brand-bar { display: inline-block; width: 9px; height: 18px; background: #ff8f3f; }
+      nav { display: flex; gap: 20px; font-size: 14px; }
+      nav a { color: var(--muted); text-decoration: none; }
+      nav a:hover { color: var(--ink); }
+      main { max-width: 720px; margin: 40px auto 0; }
+      .meta { font-family: "Fragment Mono", ui-monospace, monospace; font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+      h1 { font-size: clamp(28px, 4.2vw, 38px); line-height: 1.18; letter-spacing: -0.025em; margin: 0 0 22px; font-weight: 700; }
+      h2 { font-size: 22px; line-height: 1.3; letter-spacing: -0.015em; margin: 46px 0 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+      h3 { font-size: 17px; line-height: 1.35; margin: 28px 0 10px; }
+      p { margin: 0 0 18px; font-size: 16px; color: #24221f; }
+      ul, ol { margin: 0 0 20px; padding-left: 22px; }
+      li { margin-bottom: 10px; font-size: 15.5px; color: #24221f; }
+      a { color: var(--ink); text-underline-offset: 3px; }
+      figure { margin: 26px 0; }
+      figure img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); display: block; background: #fff; }
+      figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); font-family: "Fragment Mono", ui-monospace, monospace; }
+      code { font-family: "Fragment Mono", ui-monospace, monospace; font-size: 0.88em; background: var(--surface); padding: 2px 5px; border-radius: 4px; }
+      pre { background: var(--code-bg); color: var(--code-ink); padding: 16px 18px; border-radius: 8px; overflow-x: auto; margin: 16px 0 22px; line-height: 1.55; font-size: 13px; }
+      pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+      .code-label { font-family: "Fragment Mono", ui-monospace, monospace; font-size: 12px; color: var(--muted); margin: 18px 0 -10px; }
+      table { width: 100%; border-collapse: collapse; margin: 22px 0 26px; font-size: 14.5px; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+      th { font-weight: 600; background: var(--surface); }
+      td.num, th.num { text-align: right; font-family: "Fragment Mono", ui-monospace, monospace; }
+      .install-box { margin-top: 28px; padding: 20px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+      .install-box p { margin-bottom: 10px; font-size: 14.5px; }
+      .install-box pre { margin: 8px 0 16px; }
+      .install-box pre:last-of-type { margin-bottom: 12px; }
+      footer { max-width: 720px; margin: 56px auto 0; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+      @media (max-width: 600px) {
+        table { font-size: 13px; }
+        th, td { padding: 8px 6px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">memhole<span class="brand-bar" aria-hidden="true"></span></a>
+      <nav>
+        <a href="/docs/">Docs</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://github.com/nanafy/memhole">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="meta">December 16, 2026 · nanafy</div>
+      <h1>Why indexing raw chats beats write-time LLM memory, and how it beat a 60k-star tool on token efficiency</h1>
+
+      <figure>
+        <img src="/blog/cover.png" alt="Stop summarizing AI chats." />
+      </figure>
+
+      <p>Back in July I snapped. I have ADHD and terrible working memory. On any given day I have 5 or 6 terminals open across Claude Code, Codex, Antigravity, opencode, and pi. I was coding a few different projects at once and kept re-explaining to my agent what we had already figured out in an earlier chat.</p>
+
+      <p>Every new chat reset to zero, so I was burning time and tokens watching the LLM rediscover workflows we already nailed. I needed a way to extend these tools past their context windows.</p>
+
+      <p>Everyone online tells you to keep wikis or git docs. People say to write handoff notes too. Having an agent keep writing handoff notes is token-inefficient and turns into broken telephone. You keep paying tokens to double-write information that is already sitting in your chat logs.</p>
+
+      <p>So I started building <a href="https://github.com/nanafy/memhole">memhole</a> solo for myself, and I've used it every day since July. Along the way, it turned out the standard industry playbook for AI memory had it backwards.</p>
+
+      <h2>1. Even in the cloud, write-time LLM memory pays 7.5x to 10x+ more to lose information</h2>
+
+      <p>Most commercial agent memory tools work the same way. That includes YC-backed Mem0 and Zep, along with Supermemory and Letta's memory agents. They spend LLM tokens at write time to boil transcripts down into summaries, memory blocks, or atomic facts.</p>
+
+      <p>For a hosted service, that makes business sense because running an LLM on every write gives them a billable unit to meter.</p>
+
+      <figure>
+        <img src="/blog/architecture.png" alt="Write-time LLM memory vs raw tokenless indexing" />
+        <figcaption>Write-time LLM extraction vs. tokenless raw-chat indexing.</figcaption>
+      </figure>
+
+      <p>On pure compute though, indexing is a way cheaper operation than paying an LLM to write. That holds true even in the cloud and even with small cheap models. Look at OpenAI's standard on-demand API pricing per 1 million tokens:</p>
+
+      <ul>
+        <li>Embedding only with <code>text-embedding-3-small</code>: $0.02 per 1M input tokens, and $0 output tokens.</li>
+        <li>Mem0's current default <code>gpt-6-luna</code>: $0.10 input plus $0.50 output per 1M tokens. Even if extracted facts are only 10% as long as the chat, that is $0.15+ per 1M input tokens before system prompts. That is 7.5x the embedding cost.</li>
+        <li>A legacy small model like <code>gpt-4o-mini</code>: $0.15 input plus $0.60 output per 1M tokens. At a 10% output ratio, that is $0.21+ per 1M input tokens, or more than 10x the cost of embedding.</li>
+      </ul>
+
+      <p>Write-time LLM tools still have to embed and index those extracted facts afterward anyway. You end up paying LLM prefill and token-by-token generation on top of indexing. And you pay it on 100% of your chats, including the vast majority you never query again.</p>
+
+      <p>There is only one workload where a write-time compression tax could break even. That is a read-heavy archive where you feed the same massive transcript back into an expensive model over and over. Coding-agent memory is the opposite. It is write-heavy and read-rare.</p>
+
+      <p>Worse, you are paying extra compute on every write to throw context away. Every rewrite is broken telephone. Summaries drop exact error strings and the follow-up message where you changed your mind the next day.</p>
+
+      <p>By September, after studying the other memory tools, I told a friend I'd built the exact opposite of the entire industry. Indexing raw dated messages uses zero LLM tokens on write and costs $0 locally on CPU. You are never double-writing anything. You only spend model tokens on the tiny slice you actually read back.</p>
+
+      <p>Then in December, the <a href="https://arxiv.org/abs/2612.10884">DejaVuBench paper</a> tested agent memory over long task streams and called its findings sobering. The memories that hurt accuracy were notes the agent wrote itself. In one trace, a rule got overwritten twice, flipping from right to wrong and back again. On the paper's APIArch suite, Claude Haiku dropped from 37.6% down to 7.8% once it kept its own notes.</p>
+
+      <h2>2. What happens when your agent stops resetting to zero</h2>
+
+      <p>Once your coding agent can read your real past chats, two things change right away.</p>
+
+      <h3>All its learnings start compounding</h3>
+
+      <p>There have been a ton of times where an LLM starts doing fresh research on a workflow we already nailed two weeks ago. Now it checks memory first. It already knows what we tried and why we picked that path.</p>
+
+      <p>Every solved problem compiles into the next session across Claude Code, Codex, Antigravity, opencode, and pi. If you work on more than one machine, a self-hosted sync server keeps your chats synced across all your PCs. Every box keeps its own local copy.</p>
+
+      <h3>You stop organizing notes, and you learn about yourself</h3>
+
+      <p>This part blew my mind. I talk to my agents all day for coding and other stuff. Because every chat lands in one place, the raw history builds a profile of how I work. The agent learns from its chats with me and corrects itself over time. I stopped worrying about keeping notes organized.</p>
+
+      <p>A local clustering pass over my own prompts even showed me habits I hadn't noticed about myself. It found me asking for plain step-by-step explanations in 15 different chats and phased planning in 17 different chats. memhole drafted both as a rule and a skill, so my agents follow them automatically now.</p>
+
+      <h3>Two traps you still have to solve with raw logs</h3>
+
+      <p>Keeping raw transcripts doesn't work out of the box on its own. Plain grep over <code>.jsonl</code> session files fails fast. Raw transcripts are full of tool spam like file reads and terminal dumps, each agent saves logs in a different folder and JSON schema, and exact grep misses concepts when you forget the exact word you used.</p>
+
+      <p>Two bugs bit me when I started using raw logs every day:</p>
+
+      <ol>
+        <li>
+          <strong>Wire bloat and putting the brains in the caller.</strong> In my November MCP benchmark, memhole made fewer calls than most tools yet cost the most dollars per answer, $24.21 across 360 runs against $16.03 to $21.94 for the others. My own early MCP server pretty-printed JSON and repeated shared metadata on every hit, so cleaning up that mess cut about 18% off replies. The bigger find came from auditing misses on LongMemEval-S: 13 of 15 missed evidence turns had already been found by search before my ranking step threw them away. Once I switched from fragmented snippets to compact whole dated messages in chronological order within 20 KiB, the frontier model already in the chat could read the real timeline itself. Accuracy jumped from 94.0% to 97.4%, and token usage dropped hard.
+        </li>
+      </ol>
+
+      <div class="code-label">core/lean-reply.ts (hoisting shared metadata + path prefix once per reply)</div>
+      <pre><code>function hoist(hits: Hit[]): { same: Hit; hits: Hit[] } | null {
+  if (hits.length &lt; 2) return null;
+  const same: Hit = {};
+  for (const k of SHARED_KEYS) {
+    const v = hits[0][k];
+    if (v !== undefined &amp;&amp; hits.every((h) =&gt; h[k] === v)) same[k] = v;
+  }
+  const paths = hits.map((h) =&gt; h.path);
+  const folder = paths.every((p): p is string =&gt; typeof p === "string") ? sharedFolder(paths) : "";
+  if (folder) same.folder = folder;
+  if (Object.keys(same).length === 0) return null;
+  return {
+    same,
+    hits: hits.map((h) =&gt; {
+      const out: Hit = {};
+      for (const [k, v] of Object.entries(h)) {
+        if (k in same &amp;&amp; k !== "path") continue;
+        out[k] = k === "path" &amp;&amp; folder ? (v as string).slice(folder.length) : v;
+      }
+      return out;
+    }),
+  };
+}</code></pre>
+
+      <div class="code-label">core/whole.ts (packing whole dated turns inside 20 KiB, then sorting chronologically)</div>
+      <pre><code>const order = !users.length ? replies : advice.test(query)
+  ? [...replies.slice(0, 3), ...users.slice(0, 6), ...replies.slice(3, 5), ...users.slice(6)]
+  : [...users.slice(0, 12), ...replies.slice(0, 1), ...users.slice(12)];
+const reply: WholeReply = { whole: true, results: [], omitted: [], note };
+const reserve = Buffer.byteLength(JSON.stringify(order));
+for (const id of order) {
+  const row = rows.get(id)!;
+  if (row.text.length &lt;= MAX_BYTES) {
+    reply.results.push(row);
+    if (Buffer.byteLength(leanReply(reply)) &lt;= MAX_BYTES - reserve) continue;
+    reply.results.pop();
+  }
+  reply.omitted.push(id);
+}
+reply.results.sort((a, b) =&gt; (a.ts ?? "").localeCompare(b.ts ?? "") || a.id - b.id);</code></pre>
+
+      <ol start="2">
+        <li>
+          <strong>Refusal poisoning.</strong> On a game dev project, a model threw a false-positive refusal mid-session and I went back and forth with it trying to get past it. The next day, searching memory in a brand-new chat pulled that argument back as 5 of the top 7 hits. The fresh chat read the old argument and started refusing too. memhole now runs a refusal shield that strips false-positive refusals and retry loops from search and session recaps.
+        </li>
+      </ol>
+
+      <h2>3. Does something this simple hold up against a 60k-star tool?</h2>
+
+      <p>Once I was using memhole every day, I wanted to see if keeping raw chats held up against the biggest local memory tool on GitHub: MemPalace, which has over 60,960 stars and 179 contributors as of December 2026.</p>
+
+      <p>People sometimes ask why I didn't contribute to MemPalace. Honestly, I didn't know it existed. I started memhole on July 10 and first heard about MemPalace in September. By then they worked completely differently. Like memhole, MemPalace stores raw exchanges locally without a write-time LLM, but it files them into keyword-picked topic rooms and checkpoints every 15 messages in the background, or by pausing the agent in legacy mode. memhole indexes raw turns in the background after every reply.</p>
+
+      <p>Every test below ran on the shipped plugins with no extra answer-checking wrapper, while <code>BENCHMARKS.md</code> in the repo also tracks a separate experimental 436 of 450 answer-checker run. I used Claude Sonnet to answer from the search results and grade blind against the answer key rather than an external GPT-4o judge, and these LongMemEval questions were also used during development. Full caveats and raw CSVs are posted on the <a href="https://github.com/nanafy/memhole/releases/tag/v1.13.0">v1.13.0 release</a>.</p>
+
+      <p>First, I ran one search per history across all 500 LongMemEval-S histories under a 20 KiB reply cap. memhole found 99.1% of the marked evidence messages, and the agent got 487 of 500 questions right, or 97.4%. On 12 of the 13 misses, every evidence message was already in the search reply and the agent made a date-math or reasoning mistake. The single retrieval miss came down to a typo in the benchmark transcript, where business was spelled <code>buisiness</code>.</p>
+
+      <p>Next, I ran both shipped MCP servers side by side for 450 attempts each using the same Sonnet agent and prompt with no output caps. That tested short histories, long histories, and one stress archive with all 23,867 LongMemEval-S chats thrown together.</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>History set</th>
+            <th class="num">memhole 1.13</th>
+            <th class="num">MemPalace 3.12</th>
+            <th class="num">Reader tokens saved</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Short histories</td>
+            <td class="num">175/180</td>
+            <td class="num">173/180</td>
+            <td class="num"><strong>24.4%</strong></td>
+          </tr>
+          <tr>
+            <td>Long histories</td>
+            <td class="num">170/180</td>
+            <td class="num"><strong>171/180</strong></td>
+            <td class="num"><strong>33.4%</strong></td>
+          </tr>
+          <tr>
+            <td>All 23,867 chats in one archive</td>
+            <td class="num"><strong>68/90</strong></td>
+            <td class="num">61/90</td>
+            <td class="num"><strong>48.2%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Total across 450 attempts</strong></td>
+            <td class="num"><strong>413/450</strong></td>
+            <td class="num">405/450</td>
+            <td class="num"><strong>35.8%</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <figure>
+        <img src="/blog/native-mcp.png" alt="Native MCP comparison: memhole 1.13 vs MemPalace 3.12" />
+        <figcaption>Uncapped native MCP runs: 413 vs 405 right, 35.8% fewer reader tokens overall.</figcaption>
+      </figure>
+
+      <p>In uncapped multi-turn MCP, MemPalace edged out memhole by 1 point on long histories, 171 to 170. The overall 413 to 405 gap is within statistical noise. The real gap is reader token efficiency. memhole used 35.8% fewer reader tokens overall, 20.1M against 31.3M, and came out cheaper in 142 of 150 comparisons. On the 23,867-chat archive it cut reader tokens by 48.2%. It also made 27% fewer tool calls, 577 against 791, with 0 failed calls compared to 4 for MemPalace.</p>
+
+      <p>In an earlier one-search test on 60 long-history questions, memhole 1.12 scored 58 of 60 compared to MemPalace's 43 of 60 under the same 20 KiB reply limit, with 15 paired wins to 0. On updated facts, memhole went 10 of 10 against 6 of 10.</p>
+
+      <figure>
+        <img src="/blog/long-histories.png" alt="One search under a 20 KiB budget on long histories: 58/60 vs 43/60" />
+        <figcaption>Single search under a shared 20 KiB reply budget on LongMemEval-M long histories.</figcaption>
+      </figure>
+
+      <p>The trade-off is local query speed. MemPalace had a 150 ms median compared to 278 ms for memhole, which is still about a quarter of a second and well under one LLM call. The full methodology and raw CSVs are in the repo.</p>
+
+      <h2>4. Stop rewriting history</h2>
+
+      <p>Back in July I was bouncing across 5 or 6 terminals, burning time and tokens re-explaining solved workflows because every new chat reset to zero. All I wanted was a way to stretch these coding agents past their context windows.</p>
+
+      <p>Now every chat across all my agents and all my PCs feeds one raw, tokenless history. I don't maintain handoff notes anymore, my agents don't play broken telephone with their own summaries, and every workflow we solve keeps compounding into the next session.</p>
+
+      <p>Using it every day still feels crazy to me, and I want other people to be able to experience it too. memhole runs locally on CPU with Node 22+ and needs no account or API key.</p>
+
+      <div class="install-box">
+        <p><strong>Claude Code:</strong></p>
+        <pre><code>claude plugin marketplace add nanafy/memhole
+claude plugin install memhole@nanafy</code></pre>
+
+        <p><strong>Codex:</strong></p>
+        <pre><code>codex plugin marketplace add nanafy/memhole
+codex plugin add memhole@nanafy</code></pre>
+
+        <p><strong>Antigravity CLI, pi, opencode, Cursor, or any MCP client:</strong></p>
+        <pre><code>npm i -g memhole</code></pre>
+
+        <p style="margin-bottom: 0;">Full setup instructions, self-hosted cross-PC sync docs, and every benchmark CSV: <a href="https://github.com/nanafy/memhole">https://github.com/nanafy/memhole</a></p>
+      </div>
+    </main>
+
+    <footer>
+      <span>memhole</span>
+      <span><a href="/">Home</a> · <a href="/docs/">Docs</a> · <a href="/blog/">Blog</a> · <a href="https://github.com/nanafy/memhole">GitHub</a></span>
+    </footer>
+  </body>
+</html>

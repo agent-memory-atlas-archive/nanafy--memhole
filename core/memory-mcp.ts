@@ -80,63 +80,18 @@ server.addTool({
   name: "memory_search",
   annotations: READ_ONLY,
   description:
-    "Search the user's Claude Code, Codex, pi, opencode and Antigravity history — every indexed conversation (all projects, all sessions) " +
-    "plus their hand-written memory notes and any notes folders they chose (an Obsidian vault), plus any prompts recovered from history.jsonl for days " +
-    "whose transcripts were deleted before they were indexed — by meaning AND exact keywords combined. Use this to recall " +
-    "what was discussed, decided, tried, or figured out in the past, across sessions, when the current " +
-    "task would benefit from prior context. Codex workspace context comes from trusted hooks or saved session metadata; " +
-    "if unavailable, bind it with memory_setup workspacePath. Returns ranked hits with: source (memory|transcript), agent (claude|codex|pi|opencode|antigravity|notes), " +
-    "project, role (user|assistant), a text snippet, and the file path. A field every hit shares is written " +
-    "once in `same_for_every_hit`, and each `path` then follows its `folder`. Hybrid retrieval " +
-    "(embeddings + BM25 keyword, RRF-fused) with a cross-encoder rerank for precision. " +
-    "Set sort='recent' or 'oldest' to order the relevant hits by time instead of by score " +
-    "(e.g. 'the most recent time I discussed X'); retrieval stays on-topic either way. " +
-    "A deep relevance search also returns `since_top`: today's date, the top hit's date, and the hits on the same " +
-    "topic dated after it, newest first. Read the results and since_top as a chain of decisions in date order and " +
-    "reason from it what is true now; the best match can be a fact a later turn changed, and the newest hit is not " +
-    "true just because it is newest. " +
-    "Each hit's `text` is a snippet — when a hit looks relevant, pass its `id` to memory_zoom " +
-    "to read the full message plus the surrounding conversation, rather than acting on the snippet. " +
-    "Each hit also carries `identifiers`: the file paths, `file.ts:123` references, ticket ids and " +
-    "PR numbers named in it. Pass one to memory_about to get the actual code, its git history and " +
-    "every turn that discussed it — instead of running five more tools by hand.\n\n" +
-    "DRIVING THIS WELL — one search is rarely enough (learned from watching agents drive it):\n" +
-    "  (1) If every hit is ON-TOPIC but none actually ANSWERS, the evidence is phrased around a fact " +
-    "you didn't name. Reformulate toward what the answer would SAY, not what the question says: " +
-    "'a hotel for my Miami trip' → search your HOTEL PREFERENCES (there may be no Miami trip at all); " +
-    "'projects I led' → search each project's real content ('customer data analysis', 'case " +
-    "competition'), since the leading is often a side clause in a turn about something else.\n" +
-    "  (2) 'How many / list all X' needs SEVERAL searches, not one — reformulate per sub-thread, " +
-    "memory_zoom a hit to read its session cluster (neighbours usually hold more mentions), and call " +
-    "memory_timeline with several queries for mentions a relevance search buries. Keep going " +
-    "until fresh searches stop surfacing anything new; do not stop after one.\n" +
-    "  (3) For a 'how many / which X' question, SEPARATE retrieval from judgment. Retrieve every " +
-    "CANDIDATE broadly first — search each kind/angle of X — and decide membership only AFTER you " +
-    "have them all in hand; never filter a candidate out DURING the search because it fails your own " +
-    "definition of the term. Judging while retrieving is the #1 way to lose real evidence (measured: " +
-    "an agent judging 'projects I LED' as it searched got 0/4; the same agent told to retrieve every " +
-    "project broadly and judge afterwards got 4/4 — blind, same corpus).\n" +
-    "  (4) To weigh hits from several searches against each other, run those searches with " +
-    "rerank:false and pass the ids you kept to memory_rerank with the real question.\n\n" +
-    "TOOL OUTPUT IS A SEPARATE LANE: file reads, command output and app results never mix into a " +
-    "normal search. Chain the lanes: search the conversation first, READ the hits, then branch into " +
-    "source='tool' with the concrete handles you read (a file name, a command, an app, an id), and " +
-    "merge what both lanes give you. Only tools listed in config.json index.tools are searchable there; " +
-    "while none are (the default), source='tool' returns an error whose hint names memory_setup.\n\n" +
-    "DOCUMENTS ARE A SEPARATE LANE TOO: the text of PDFs in the user's notes folders (datasheets, papers, " +
-    "manuals) never mixes into a normal search either. When the question is about a document, or names a " +
-    "part, a paper or a manual, also search source='document'.\n\n" +
-    "WHAT THIS CORPUS IS: things a person or a model actually said during a session, plus the user's " +
-    "hand-written notes. WHAT IT IS NOT: harness output. Content Claude Code injected into the " +
-    "transcript — skill bodies, slash-command blocks, task notifications, command stdout — is " +
-    "stored but excluded from retrieval, because it is vendor boilerplate nobody wrote. So do NOT " +
-    "come here to read what a skill says (open the skill file), and do NOT conclude a tool or " +
-    "setting does not exist just because memory has no trace of it.\n" +
-    "Coverage is good but not total: exclusion needs either the harness's isMeta flag or a known " +
-    "structural marker, and rows whose transcript has since been deleted can only ever be judged " +
-    "by their text. If a result looks like product documentation rather than a conversation, that " +
-    "is what it is — treat it as a miss, not as something the user wrote. Run memory_stats for the " +
-    "searchable-vs-archived split.",
+    "Hybrid search (embeddings + BM25, RRF-fused, cross-encoder reranked) over Claude Code, Codex, pi, opencode and Antigravity chats, hand-written notes/folders, and recovered history.jsonl prompts.\n" +
+    "PICK THE RIGHT TOOL FIRST: use memory_timeline (3-" + ANGLES_MAX + " short queries, or numeric `chat`) for history, decisions, reversals, worries, or where work stands; use memory_about (`identifier` + `project`) for a file, `file.ts:123`, ticket, or PR; use memory_search here for one fact, exact wording, or broad candidate gathering. Snippets are cut — pass `id` or `ids` (up to " + ZOOM_MAX + ") to memory_zoom to read key hits in full instead of guessing from snippets.\n" +
+    "RETURNS: hits with source (memory|transcript|history|tool|document), agent (claude|codex|pi|opencode|antigravity|notes), project, role, text snippet, path, and `identifiers` (pass to memory_about). Shared fields sit once in `same_for_every_hit` (each `path` follows its `folder`). Deep relevance searches also return `since_top` (later turns on the topic, newest first) — read hits and `since_top` in date order to see what changed; newest is not automatically true. Set sort='recent'|'oldest' to order one search's hits by time. Codex workspace context comes from hooks/session metadata; if unavailable, bind with memory_setup workspacePath.\n\n" +
+    "SEPARATE LANES (never mixed into normal search):\n" +
+    "  source='tool' — verbatim file reads, command output and app results. Search chats first, read handles, then branch into source='tool' (enabled via config.json index.tools / memory_setup).\n" +
+    "  source='document' — PDF text in notes folders (datasheets, papers, manuals). Also search here when a question names a part, paper or manual.\n\n" +
+    "NOT HARNESS BOILERPLATE: harness-injected text (skill bodies, slash-command blocks, task notifications, command stdout) is excluded from retrieval. Do NOT search memory to read what a skill says (open the skill file), and do NOT treat a product-doc snippet as user speech or conclude a tool/setting does not exist from silence. Use memory_stats for the searchable-vs-archived split.\n\n" +
+    "DRIVING THIS WELL — keep queries short (one angle each), set `project` when the question belongs to one project, and do not stop after one search:\n" +
+    "  (1) On-topic hits that don't answer mean the evidence uses different words. Reformulate toward what the answer would SAY ('hotel for Miami trip' -> hotel preferences; 'projects I led' -> each project's real content).\n" +
+    "  (2) 'How many / list all X' needs several searches: reformulate per sub-thread, memory_zoom a hub hit for its session cluster, and call memory_timeline with several queries for buried mentions until fresh searches add nothing new.\n" +
+    "  (3) Separate retrieval from judgment: gather every candidate broadly first, judge membership only AFTER all candidates are in hand (measured 0/4 judging during search vs 4/4 judging after).\n" +
+    "  (4) To weigh hits across searches, run with rerank:false and pass kept ids to memory_rerank with the real question (also set rerank:false for code). For exact dates, totals or past advice, use depth:'whole' and check with memory_rerank.",
   parameters: z.object({
     query: z.string().describe("What to recall — natural language question or keywords."),
     k: z.number().int().min(1).max(K_MAX).optional().describe("How many results (the deepResults setting, 20 unless changed; the normalResults setting, 8 unless changed, at depth 'normal')."),
@@ -185,7 +140,7 @@ server.addTool({
       "'deep' is the DEFAULT, because most real questions need more than one search — 'how many / " +
       "list all X', a preference/indirect question, or anything whose evidence is scattered across " +
       "sessions. 'deep' widens the pull AND returns a continuation directive: it does NOT finish the " +
-      "job, it tells you to reformulate and search again (and walk the timeline with sort) until " +
+      "job, it tells you to reformulate and search again (or call memory_timeline with several short queries) until " +
       "fresh searches stop surfacing anything new. Treat a 'deep' result as round 1 of several, not " +
       "an answer. Pass 'normal' for one cheap lookup when you already know the answer is in a single " +
       "turn: it narrows the pull and returns no directive.",
@@ -259,17 +214,11 @@ server.addTool({
   name: "memory_zoom",
   annotations: READ_ONLY,
   description:
-    "Expand ONE search hit into its FULL text plus the conversation around it. memory_search " +
-    "returns ranked snippets (truncated for scanning); when a hit matters, pass its `id` here to " +
-    "get the whole untruncated message AND the turns before/after it in the same session, in " +
-    "time order — the back-and-forth that gives the story its detail. Use it to read a promising " +
-    "hit in full instead of guessing from the snippet. Memory notes (no session) return just " +
-    "their own full text. Pure lookup — cheap, no re-search. " +
-    "The reply carries `more_before`/`more_after`: how many turns the session still has outside " +
-    "the window. Non-zero means you are looking at a CLIPPED view, not the end of the " +
-    "conversation — zoom again on the first/last id returned to keep walking. Only 0 means you " +
-    "have actually reached the edge of the session. " +
-    "To open several hits, pass `ids` in ONE call; each comes back in `opened`, alone unless you set before or after.",
+    "Open ONE hit (`id`, with surrounding turns in time order) or SEVERAL hits in one call (`ids`, up to " + ZOOM_MAX + ", standalone unless you set `before`/`after`). " +
+    "memory_search and memory_timeline return truncated snippets; open the hits your answer rests on here instead of guessing from snippets. " +
+    "Memory notes (no session) return their own full text. Pure lookup — cheap, no re-search. " +
+    "With `id`, `more_before`/`more_after` count turns remaining outside the window — non-zero means a CLIPPED view; zoom again on the first/last returned id to keep walking, and treat only 0 as the session edge. " +
+    "With `ids`, hits come back in `opened` (stopping near 40,000 characters); any remaining ids are listed in `left_out` — open them before claiming complete coverage.",
   parameters: z.object({
     id: z.number().int().optional().describe("The `id` of a hit from memory_search (its numeric doc id)."),
     ids: z.array(z.number().int()).min(1).max(ZOOM_MAX).optional().describe("Instead of id: up to " + ZOOM_MAX + " ids to open in one call. A reply stops near 40,000 characters and names the rest in `left_out`."),

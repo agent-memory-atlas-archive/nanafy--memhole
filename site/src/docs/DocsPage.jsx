@@ -168,6 +168,7 @@ export default function DocsPage() {
         <button type="button" className="mono hv" onClick={() => setSearching(true)} style={{ marginLeft: 'auto', flex: 'none', display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, letterSpacing: '0.12em', color: 'var(--fg)' }}>
           <span>SEARCH</span><span className="d-key">⌘K</span>
         </button>
+        <a href="/blog/" className="d-wide" style={{ flex: 'none', fontSize: 14, color: 'var(--mut)' }}>Blog</a>
         <a href={REPO_URL} className="d-wide" style={{ flex: 'none', fontSize: 14, color: 'var(--fg)' }}>Get memhole →</a>
       </header>
 
@@ -214,6 +215,7 @@ export default function DocsPage() {
         <div style={{ marginTop: 48, fontWeight: 600, fontSize: 'clamp(34px,4.6vw,68px)', lineHeight: 1, letterSpacing: '-0.045em' }}>Runs on <span style={{ color: 'var(--hot)' }}>your machine.</span></div>
         <div className="mono" style={{ marginTop: 36, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px 28px', fontSize: 12.5 }}>
           <a href="/" style={{ color: 'var(--mut)' }}>← memhole home</a>
+          <a href="/blog/" style={{ color: 'var(--mut)' }}>Blog</a>
           <a href={`${REPO_URL}#readme`} style={{ color: 'var(--hot)' }}>Full README on GitHub →</a>
         </div>
       </footer>

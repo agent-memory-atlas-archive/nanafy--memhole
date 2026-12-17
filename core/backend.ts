@@ -295,6 +295,19 @@ export class SqliteBackend {
     return changed;
   }
 
+  refusalDocs(ids: number[]): { id: number; text: string; project: string; source: string; agent: string }[] {
+    const get = this.db.prepare("SELECT id, text, project, source, agent FROM docs WHERE id = ? AND kind = 'refusal'");
+    return ids.flatMap((id) => (get.get(id) as { id: number; text: string; project: string; source: string; agent: string } | undefined) ?? []);
+  }
+
+  restoreRefusals(rows: { id: number; project: string; source: string; agent: string }[], perRowChunks: string[][], vecs: number[][]): void {
+    const upd = this.db.prepare("UPDATE docs SET kind = 'conversation' WHERE id = ? AND kind = 'refusal'");
+    this.db.transaction(() => {
+      for (const r of rows) if (upd.run(r.id).changes === 0) throw new Error(`#${r.id} is no longer archived`);
+      this.addChunks(rows, perRowChunks, vecs);
+    })();
+  }
+
   hydrateTurn(id: number): TurnRow | undefined {
     return this.db.prepare("SELECT id, role, ts, text FROM docs WHERE id = ?").get(id) as TurnRow | undefined;
   }

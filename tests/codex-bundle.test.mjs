@@ -114,7 +114,7 @@ try{
  await closeClients();
  let app=verifiedRuntime(bundle,home);const require=createRequire(join(app,'package.json'));
  const binding=join(dirname(require.resolve('better-sqlite3/package.json')),'build/Release/better_sqlite3.node');
- unlinkSync(binding);
+ for(const until=Date.now()+120000;;)try{unlinkSync(binding);break}catch(e){if(e.code!=='EPERM'||Date.now()>until)throw e;await new Promise(r=>setTimeout(r,500))}
  const repair=client();
  const repairing=await repair.request('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'repair',version:'1'}});
  assert.equal(repairing.result.serverInfo.version,'installing','a damaged native dependency triggers repair');

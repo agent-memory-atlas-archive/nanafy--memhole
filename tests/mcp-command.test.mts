@@ -69,8 +69,16 @@ const pkgVersion = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).
 ok(init?.result?.serverInfo?.version === pkgVersion, `the server reports the installed version (${init?.result?.serverInfo?.version})`);
 server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
 
-const names = ((await request("tools/list", {}))?.result?.tools ?? []).map((t: { name: string }) => t.name);
+const listedTools: Array<{ name: string; description?: string }> = (await request("tools/list", {}))?.result?.tools ?? [];
+const names = listedTools.map((t) => t.name);
 ok([...names].sort().join() === [...TOOL_NAMES].sort().join(), `tools/list is exactly the list in core/names.mjs (${names.join(", ")})`);
+const searchDesc = listedTools.find((t) => t.name === "memory_search")?.description ?? "";
+const searchHead = searchDesc.slice(0, 2048);
+ok(searchDesc.length > 0 && searchDesc.length <= 4096, `memory_search description fits Claude Code's 4096-char upfront cap (${searchDesc.length} chars)`);
+ok(
+  searchHead.includes("memory_timeline") && searchHead.includes("memory_about") && searchHead.includes("source='tool'") && searchHead.includes("source='document'") && searchHead.includes("open the skill file"),
+  "first 2048 chars of memory_search carry the tool router, separate tool/document lanes, and boilerplate rule",
+);
 
 const stats = await callTool("memory_stats");
 const checked = await request("tools/call", { name: "memory_rerank", arguments: {

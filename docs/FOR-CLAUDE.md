@@ -1,7 +1,7 @@
 # memhole: read this first (you are the operator)
 
-You are Claude Code running on this machine. This package gives you a **local, offline memory** of your
-own past sessions, exposed as MCP tools. It indexes every Claude Code transcript on disk and serves
+You are an AI coding agent (Claude Code, Codex, Antigravity, pi or opencode) running on this machine. This package gives you a **local, offline memory** of your
+past sessions across supported agents, exposed as MCP tools. It indexes transcripts on disk and serves
 hybrid search (dense embeddings + BM25, RRF-fused, cross-encoder reranked). No LLM runs at index time;
 search runs on CPU in-process. The full design is in `README.md` and `BENCHMARKS.md`; the wiring is in `SETUP.md` beside this file. This
 file is the short version plus **how to drive the tools well**, which is the part that actually matters.
@@ -47,12 +47,12 @@ hand, remove those entries first or every hook runs twice.
 ## 5. How to DRIVE the tools — this is the point
 Memory is a **chain, not a menu**. Every result hands you the next call. Never stop at the first hit.
 
-- `memory_timeline(queries)` → start here for history: what was decided, dropped or reversed. One dated line per
-  turn for several angles at once; `chat` lists what the user typed in one chat.
-- `memory_search(query)` → ranked hits, each with an `id` and `identifiers`.
+- `memory_timeline(queries)` → start here for history: what was decided, dropped, worried about or reversed.
+  Pass 3–8 short queries (one angle each), or `chat` (a numeric turn id) to read only what the user typed in one chat.
+- `memory_search(query)` → ranked hits for one fact, exact wording, or broad candidate gathering; each carries `id` and `identifiers`.
   - Snippets are truncated for display. **Never act on a snippet** when the decision matters.
-  - `memory_zoom(id)` → the full untruncated message + the turns around it, in time order.
-  - `memory_about(identifier)` → a file / `file.ts:127` / ticket / PR resolved against the working
+  - `memory_zoom(id)` or `memory_zoom(ids)` → one full untruncated message + turns around it, or up to 10 key hits opened in one call.
+  - `memory_about(identifier, project)` → a file / `file.ts:127` / ticket / PR resolved against the working
     tree, git history, and every turn that discussed it. Read its states: `sources_answered` =
     consulted and returned; `sources_unavailable` = NOT consulted (silence is not absence);
     `stale` = the line rotted (file exists, that line does not) — treat the claim as unverified.
@@ -62,9 +62,10 @@ Memory is a **chain, not a menu**. Every result hands you the next call. Never s
   wider and returns a continuation directive: branch on the entities you READ, zoom the hubs that list
   several things, keep a frontier so you never re-search the same thing, retrieve every candidate
   BEFORE judging which qualify, and stop only when a pass turns up nothing new.
-- **Time is a filter.** `sort='oldest'` replays how a decision evolved (a claim and its later reversal
-  sit side by side); `sort='recent'` finds current state. `project=` and `source=` constrain retrieval
-  itself, so a filtered search returns a real `k` hits from that project.
+- **History vs single-search time order.** Use `memory_timeline` with 3–8 short queries to replay how a
+  decision evolved across angles. Use `sort='recent'` or `sort='oldest'` on `memory_search` to order a
+  single query's hits by time. `project=` and `source=` constrain retrieval itself, so a filtered search
+  returns a real `k` hits from that project.
 - **It is not documentation.** Harness-injected content (skill bodies, task notifications, command
   stdout) is stored but excluded from retrieval by design. Don't search memory for what a skill says —
   read the file.

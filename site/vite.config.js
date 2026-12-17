@@ -10,6 +10,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         docs: resolve(__dirname, 'docs/index.html'),
+        blog: resolve(__dirname, 'blog/index.html'),
+        blogRawChats: resolve(__dirname, 'blog/raw-chats-vs-llm-memory/index.html'),
       },
     },
   },

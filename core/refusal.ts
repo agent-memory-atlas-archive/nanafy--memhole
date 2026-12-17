@@ -9,10 +9,8 @@ export const LOOP_WINDOW_MS = 5 * 60_000;
 const LOOP_USER_CUE =
   /\b(?:refus|illegal|copyright|lectur|duplicat|steal|learn|upload|poison|classifier|safeguard|blocked|filter|stop|jesus|fuck|wtf|why)\b/i;
 
-const HARD_PATTERNS = /safeguards flagged this message|appears to violate our usage policy|stopped by a safety classifier|\[general_harms\]|output blocked by content filtering/i;
-
 export function isHardRefusal(text: string): boolean {
-  return text.startsWith("API Error:") || HARD_PATTERNS.test(text);
+  return text.startsWith("API Error:");
 }
 
 export const REFUSAL_CUE =

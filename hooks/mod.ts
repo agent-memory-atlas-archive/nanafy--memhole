@@ -2,6 +2,7 @@ import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 import { memoryLabel } from './footer'
 import { registerPane } from './pane'
 import { checkRepeats, notePrompt } from './repeats-live'
+import { useFirstText } from './use-first'
 
 const READ_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|timeline|rerank|zoom|about|repeats|stats)$/
 const PRIVATE_TOOL = /^mcp__plugin_memhole_memhole__memory_private$/
@@ -20,12 +21,7 @@ const SEARCH_TOOLS = /^mcp__plugin_memhole_memhole__memory_(search|timeline)$/
 export const USE_FIRST = {
   id: 'memhole:use-first',
   scope: 'session',
-  text: [
-    'Before you answer a question or start a task, look its topic up in memory and read what comes back. Skip this only for a greeting or a one-word reply.',
-    'Call memory_timeline with several short queries when the topic has a history: what was decided, tried, dropped, or worried about, or where the work stands. Call memory_search for one fact.',
-    'Memory holds every past session, so the answer may already be there. Search the web or the code after memory, never before.',
-    'If memory_timeline or memory_search is not in your tool list, load it with ToolSearch first.',
-  ].join('\n'),
+  text: useFirstText({ toolSearch: true }),
 } as const
 
 const HANDLE = /@mem:(?:(\d+)\b|"([^"]+)")/g
