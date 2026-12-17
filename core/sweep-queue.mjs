@@ -25,11 +25,11 @@ export function sweepStatus(paths=sweepPaths()){
  const request=lastRequest(paths.request);
  const done=read(paths.done);
  if(request && request!==done){
-  if(read(paths.failed).split(' ')[0]===request)return {state:'failed'};
-  return {state:workerAlive(paths.worker)?'indexing':'pending'};
+  if(read(paths.failed).split(' ')[0]===request)return {state:'failed',token:request};
+  return {state:workerAlive(paths.worker)?'indexing':'pending',token:request};
  }
  if(!done)return null;
- try{return {state:'done',at:statSync(paths.done).mtime}}catch{return null}
+ try{return {state:'done',at:statSync(paths.done).mtime,token:done}}catch{return null}
 }
 export const sweepPending=(paths=sweepPaths())=>!!lastRequest(paths.request)&&lastRequest(paths.request)!==read(paths.done);
 

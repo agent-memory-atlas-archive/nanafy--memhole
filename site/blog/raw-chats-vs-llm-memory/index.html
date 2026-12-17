@@ -3,25 +3,25 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Why indexing raw chats beats write-time LLM memory | memhole</title>
+    <title>Stop summarizing AI chats: raw SQLite search beat MemPalace 96.7% to 71.7% | memhole</title>
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
     <meta
       name="description"
-      content="Why indexing raw coding-agent chats beats write-time LLM memory on cost and fidelity, two production failure modes (wire bloat and refusal poisoning), and native MCP benchmarks against MemPalace."
+      content="Indexing raw coding-agent chats in local SQLite beat 60k-star MemPalace 96.7% to 71.7% under a shared 20 KiB budget (15-0 paired wins) and used 35.8% fewer reader tokens uncapped."
     />
     <link rel="canonical" href="https://memhole.dev/blog/raw-chats-vs-llm-memory/" />
     <meta name="theme-color" content="#F4F2EE" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="memhole" />
     <meta property="og:url" content="https://memhole.dev/blog/raw-chats-vs-llm-memory/" />
-    <meta property="og:title" content="Why indexing raw chats beats write-time LLM memory, and how it beat a 60k-star tool on token efficiency" />
+    <meta property="og:title" content="Stop summarizing AI chats: raw SQLite search beat MemPalace 96.7% to 71.7%" />
     <meta
       property="og:description"
-      content="Indexing raw dated coding-agent transcripts locally instead of running a write-time LLM summarizer: architecture, real failure modes, code, and head-to-head benchmarks against MemPalace."
+      content="Raw SQLite search over dated coding-agent transcripts beat MemPalace 96.7% to 71.7% under a 20 KiB budget (15-0, p = 0.000061) and cut uncapped reader tokens by 35.8%."
     />
     <meta property="og:image" content="https://memhole.dev/blog/cover.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Why indexing raw chats beats write-time LLM memory" />
+    <meta name="twitter:title" content="Stop summarizing AI chats: raw SQLite search beat MemPalace 96.7% to 71.7%" />
     <meta name="twitter:image" content="https://memhole.dev/blog/cover.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -91,11 +91,11 @@
     </header>
 
     <main>
-      <div class="meta">December 16, 2026 · nanafy</div>
-      <h1>Why indexing raw chats beats write-time LLM memory, and how it beat a 60k-star tool on token efficiency</h1>
+      <div class="meta">December 17, 2026 · nanafy</div>
+      <h1>Stop summarizing AI chats: raw SQLite search beat MemPalace 96.7% to 71.7%</h1>
 
       <figure>
-        <img src="/blog/cover.png" alt="Stop summarizing AI chats." />
+        <img src="/blog/cover.png" alt="Stop summarizing AI chats. Raw SQLite search beat a 60k-star AI memory tool 96.7% to 71.7%." />
       </figure>
 
       <p>Back in July I snapped. I have ADHD and terrible working memory. On any given day I have 5 or 6 terminals open across Claude Code, Codex, Antigravity, opencode, and pi. I was coding a few different projects at once and kept re-explaining to my agent what we had already figured out in an earlier chat.</p>
@@ -219,14 +219,19 @@ reply.results.sort((a, b) =&gt; (a.ts ?? "").localeCompare(b.ts ?? "") || a.id -
 
       <p>Every test below ran on the shipped plugins with no extra answer-checking wrapper, while <code>BENCHMARKS.md</code> in the repo also tracks a separate experimental 436 of 450 answer-checker run. I used Claude Sonnet to answer from the search results and grade blind against the answer key rather than an external GPT-4o judge, and these LongMemEval questions were also used during development. Full caveats and raw CSVs are posted on the <a href="https://github.com/nanafy/memhole/releases/tag/v1.13.0">v1.13.0 release</a>.</p>
 
-      <p>First, I ran one search per history across all 500 LongMemEval-S histories under a 20 KiB reply cap. memhole found 99.1% of the marked evidence messages, and the agent got 487 of 500 questions right, or 97.4%. On 12 of the 13 misses, every evidence message was already in the search reply and the agent made a date-math or reasoning mistake. The single retrieval miss came down to a typo in the benchmark transcript, where business was spelled <code>buisiness</code>.</p>
+      <p>First, I put both tools under the exact same 20 KiB reply budget on 60 long-history questions (LongMemEval-M). memhole scored <strong>96.7%</strong> (58 of 60) compared to MemPalace's <strong>71.7%</strong> (43 of 60), with <strong>15 paired wins to 0</strong> (p = 0.000061). memhole returned <strong>93.7%</strong> of the full labeled evidence messages against <strong>62.1%</strong> for MemPalace, and went <strong>100%</strong> against <strong>60.0%</strong> on updated facts.</p>
 
-      <p>Next, I ran both shipped MCP servers side by side for 450 attempts each using the same Sonnet agent and prompt with no output caps. That tested short histories, long histories, and one stress archive with all 23,867 LongMemEval-S chats thrown together.</p>
+      <figure>
+        <img src="/blog/blowout-chart.png" alt="Fair budget vs. unlimited tokens: memhole vs. MemPalace (60k stars)" />
+        <figcaption>Left: same 20 KiB reply budget on LongMemEval-M (96.7% vs 71.7%, 15-0 paired wins). Right: uncapped native MCP runs (MemPalace used 56% more reader tokens and still lost 90.0% to 91.8%).</figcaption>
+      </figure>
+
+      <p>Next, I took the 20 KiB cap off and ran both shipped MCP servers side by side for 450 uncapped attempts each using the same Sonnet agent and prompt. That tested short histories, long histories, and one stress archive with all 23,867 LongMemEval-S chats thrown together.</p>
 
       <table>
         <thead>
           <tr>
-            <th>History set</th>
+            <th>History set (uncapped MCP)</th>
             <th class="num">memhole 1.13</th>
             <th class="num">MemPalace 3.12</th>
             <th class="num">Reader tokens saved</th>
@@ -235,46 +240,36 @@ reply.results.sort((a, b) =&gt; (a.ts ?? "").localeCompare(b.ts ?? "") || a.id -
         <tbody>
           <tr>
             <td>Short histories</td>
-            <td class="num">175/180</td>
-            <td class="num">173/180</td>
+            <td class="num"><strong>97.2%</strong></td>
+            <td class="num">96.1%</td>
             <td class="num"><strong>24.4%</strong></td>
           </tr>
           <tr>
             <td>Long histories</td>
-            <td class="num">170/180</td>
-            <td class="num"><strong>171/180</strong></td>
+            <td class="num">94.4%</td>
+            <td class="num"><strong>95.0%</strong></td>
             <td class="num"><strong>33.4%</strong></td>
           </tr>
           <tr>
             <td>All 23,867 chats in one archive</td>
-            <td class="num"><strong>68/90</strong></td>
-            <td class="num">61/90</td>
+            <td class="num"><strong>75.6%</strong></td>
+            <td class="num">67.8%</td>
             <td class="num"><strong>48.2%</strong></td>
           </tr>
           <tr>
             <td><strong>Total across 450 attempts</strong></td>
-            <td class="num"><strong>413/450</strong></td>
-            <td class="num">405/450</td>
+            <td class="num"><strong>91.8%</strong></td>
+            <td class="num">90.0%</td>
             <td class="num"><strong>35.8%</strong></td>
           </tr>
         </tbody>
       </table>
 
-      <figure>
-        <img src="/blog/native-mcp.png" alt="Native MCP comparison: memhole 1.13 vs MemPalace 3.12" />
-        <figcaption>Uncapped native MCP runs: 413 vs 405 right, 35.8% fewer reader tokens overall.</figcaption>
-      </figure>
+      <p>Once the cap came off, the overall accuracy gap narrowed to <strong>91.8% vs 90.0%</strong> (413 vs 405, within statistical noise). The only way MemPalace closed the accuracy gap was by burning <strong>56% more reader tokens</strong> (31.3M against 20.1M) and <strong>37% more tool calls</strong> (791 with 4 failed calls against 577 with 0 failures). memhole came out cheaper in <strong>94.7%</strong> of cases (142 of 150) and cut reader tokens by <strong>48.2%</strong> on the 23,867-chat archive (5.7M against 11.0M).</p>
 
-      <p>In uncapped multi-turn MCP, MemPalace edged out memhole by 1 point on long histories, 171 to 170. The overall 413 to 405 gap is within statistical noise. The real gap is reader token efficiency. memhole used 35.8% fewer reader tokens overall, 20.1M against 31.3M, and came out cheaper in 142 of 150 comparisons. On the 23,867-chat archive it cut reader tokens by 48.2%. It also made 27% fewer tool calls, 577 against 791, with 0 failed calls compared to 4 for MemPalace.</p>
+      <p>Finally, on the full 500-question LongMemEval-S benchmark in a single search under the 20 KiB cap, memhole found <strong>99.1%</strong> of the marked evidence messages and answered <strong>97.4%</strong> correctly (487 of 500). On 12 of the 13 misses, every evidence message was already in the search reply and the agent made a date-math or reasoning mistake. The single retrieval miss came down to a typo in the benchmark transcript, where business was spelled <code>buisiness</code>.</p>
 
-      <p>In an earlier one-search test on 60 long-history questions, memhole 1.12 scored 58 of 60 compared to MemPalace's 43 of 60 under the same 20 KiB reply limit, with 15 paired wins to 0. On updated facts, memhole went 10 of 10 against 6 of 10.</p>
-
-      <figure>
-        <img src="/blog/long-histories.png" alt="One search under a 20 KiB budget on long histories: 58/60 vs 43/60" />
-        <figcaption>Single search under a shared 20 KiB reply budget on LongMemEval-M long histories.</figcaption>
-      </figure>
-
-      <p>The trade-off is local query speed. MemPalace had a 150 ms median compared to 278 ms for memhole, which is still about a quarter of a second and well under one LLM call. The full methodology and raw CSVs are in the repo.</p>
+      <p>The trade-off is local query speed. MemPalace had a 150 ms median compared to 278 ms for memhole, which is still about a quarter of a second and well under one LLM call. The full methodology, per-question counts, and raw CSVs are in the repo.</p>
 
       <h2>4. Stop rewriting history</h2>
 

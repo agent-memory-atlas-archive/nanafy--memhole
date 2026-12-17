@@ -56,8 +56,13 @@ const result = await build({
 });
 
 await build({
-  entryPoints: ["agy-statusline", "terminal-footer"].map(name => join(root, "scripts", name + ".mjs")),
+  entryPoints: ["agy-statusline", "terminal-footer", "pi-addon"].map(name => join(root, "scripts", name + ".mjs")),
   outdir, outExtension: { ".js": ".mjs" }, bundle: true, minify: true, platform: "node", format: "esm", target: "node22",
+});
+await build({
+  entryPoints: [join(root, "scripts", "opencode-footer.mjs")],
+  outdir, outExtension: { ".js": ".mjs" }, bundle: true, minify: true, platform: "node", format: "esm", target: "node22",
+  external: ["solid-js", "@opentui/solid"],
 });
 
 for (const entry of commands) {

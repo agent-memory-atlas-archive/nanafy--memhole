@@ -10,7 +10,6 @@ ENV ONNXRUNTIME_NODE_INSTALL=skip
 COPY package.json package-lock.json tsconfig.json ./
 # scripts/build.mjs bundles every program core/entries.mjs names, and some of them live in scripts/.
 COPY scripts scripts
-COPY hooks/footer.ts hooks/footer.ts
 COPY bin bin
 COPY core core
 COPY integrations integrations

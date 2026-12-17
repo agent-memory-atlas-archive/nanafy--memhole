@@ -1,4 +1,1 @@
-export function memoryLabel(state: string, time = '') {
-  if (state === 'done') return 'mem \u2713 ' + time
-  return 'mem: ' + (state === 'failed' ? 'index failed' : state)
-}
+export { MEMORY_TONES, formatClock, memoryLabel, memoryTone, tokenTimestamp, formatMemoryStatus } from '../core/mem-status.mjs'

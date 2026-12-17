@@ -3,6 +3,12 @@
 What changed in each release of memhole (mem before 1.7.0), newest first. Each release tag publishes
 its section here as the GitHub release notes.
 
+## 1.20.0 (2026-12-17)
+
+- **One shared memory status across all five harnesses.** Claude Code, Codex, Antigravity, pi, and OpenCode V2 now read the same formatting and status rules from `core/mem-status.mjs` and `core/mem-status-live.mjs` (`mem ✓ HH:MM`, `mem: indexing`, `mem: pending`, `mem: installing`, `mem: index failed`), with race-safe burst watching after each turn. (#610, #614)
+- **Live memory footer for pi and OpenCode V2.** `memhole hooks add pi` now shows live theme-colored memory status in pi's built-in footer (`ctx.ui.setStatus`), and `memhole hooks add opencode` installs a reactive Solid footer plugin (`memhole-footer/`) for OpenCode V2 (`v2.6+` and `cli-rs`) while keeping OpenCode V1 working untouched. Run `memhole hooks sync` to upgrade existing installs. (#611)
+- **Safer multi-file add-on management.** `addAddon`, `syncAddons`, and `removeAddon` now reject symlinked add-on directories or aliased sibling files before writing or deleting, and clean up orphaned `memhole-footer/` directories even if `memhole.js` was removed by hand. (#611, #614)
+
 ## 1.19.0 (2026-12-17)
 
 - **One shared memory-first reminder across all five harnesses.** Claude Code, Codex, Antigravity, pi and OpenCode all pull the same memory-first reminder from `core/use-first.mjs`. The pi add-on injects it through `before_agent_start` (`systemPromptOptions.sections`) without breaking prompt caching, and the OpenCode add-on ships a dual V1 (`server()`) + V2 (`setup()`) default export. (#602, #606)

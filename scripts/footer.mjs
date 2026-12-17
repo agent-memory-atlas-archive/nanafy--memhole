@@ -1,5 +1,4 @@
-import {sweepStatus} from '../core/sweep-queue.mjs';
-import {memoryLabel} from '../hooks/footer.ts';
+import {readMemoryStatus} from '../core/mem-status-live.mjs';
 
 export const palette={
  green:['#55d990',114],lime:['#a3dd66',149],yellow:['#ffcf59',221],orange:['#ff9147',215],red:['#ff5858',203],
@@ -47,10 +46,8 @@ function bar(label,percent,cells,extra='',clock=''){
 }
 
 export function memoryField(){
- const status=sweepStatus();
- if(!status)return null;
- const tone=status.state==='done'?'green':status.state==='failed'?'red':'yellow';
- return [[tone,memoryLabel(status.state,status.at?.toTimeString().slice(0,5))]];
+ const status=readMemoryStatus();
+ return status?[[status.tone,status.text]]:null;
 }
 
 const length=field=>field.reduce((n,[,value])=>n+value.length,0);

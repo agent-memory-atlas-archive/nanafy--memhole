@@ -62,7 +62,8 @@ const optionalReminder = useFirstText({ whenAvailable: true });
 
 const handlers = new Map<string, (event: any, ctx?: any) => any>();
 (await import(pathToFileURL(piFile).href)).default({ on: (name: string, fn: (e: any, c?: any) => any) => handlers.set(name, fn) });
-ok([...handlers.keys()].sort().join() === "agent_settled,before_agent_start", `the pi add-on listens to before_agent_start and agent_settled (${[...handlers.keys()].join()})`);
+ok([...handlers.keys()].sort().join() === "agent_settled,before_agent_start,session_shutdown,session_start",
+  `the pi add-on listens to before_agent_start, session_start, agent_settled, and session_shutdown (${[...handlers.keys()].join()})`);
 const piBefore = handlers.get("before_agent_start")!;
 const piOpts = { sections: {} as Record<string, string> };
 const piSectionRes = piBefore({ systemPrompt: "base", systemPromptOptions: piOpts });
@@ -73,9 +74,38 @@ piBefore({ systemPrompt: "base", systemPromptOptions: piForcedOpts });
 ok(piForcedRes === undefined && piForcedOpts.forceSystemPrompt === `sibling prompt\n\n${optionalReminder}`, "pi appends once to an existing sibling forceSystemPrompt");
 const piLegacyRes = piBefore({ systemPrompt: "legacy base" });
 ok(piLegacyRes?.systemPrompt === `legacy base\n\n${optionalReminder}` && piBefore({ systemPrompt: piLegacyRes.systemPrompt }) === undefined, "pi falls back to returning systemPrompt on older pi and stays idempotent");
+const piDb = join(work, "pi-footer.db");
+const prevDb = process.env.MEMHOLE_DB;
+process.env.MEMHOLE_DB = piDb;
+const { sweepPaths } = await import("../core/sweep-queue.mjs");
+const piSweep = sweepPaths(piDb);
+const piStatuses: Array<{ key: string; text: string | undefined }> = [];
+const piTheme = { fg: (role: string, text: string) => `<${role}:${text}>` };
+handlers.get("session_start")!({}, { hasUI: false, ui: { theme: piTheme, setStatus: (key: string, text: string | undefined) => piStatuses.push({ key, text }) } });
+ok(piStatuses.length === 0, "pi footer status is a no-op when hasUI is false");
+handlers.get("session_start")!({}, { hasUI: true, ui: { theme: piTheme, setStatus: (key: string, text: string | undefined) => piStatuses.push({ key, text }) } });
+ok(piStatuses.length === 1 && piStatuses[0].key === "memhole" && piStatuses[0].text === undefined, "pi clears footer status before any sweep exists");
+const reqTok = `${Date.now() + 5000}:pi-req`;
+writeFileSync(piSweep.request, reqTok + "\n");
+writeFileSync(piSweep.worker, String(process.pid));
 await handlers.get("agent_settled")!({ aborted: false }, {});
 const piRan = await ran();
 ok(piRan.join() === "index", `after a pi reply it runs memhole index (${piRan.join() || "nothing ran"})`);
+ok(piStatuses.at(-1)?.text === "<warning:mem: indexing>", `pi footer shows themed indexing status (${piStatuses.at(-1)?.text})`);
+writeFileSync(piSweep.done, reqTok);
+for (let i = 0; i < 20 && !/^<success:mem \u2713 \d{2}:\d{2}>$/.test(piStatuses.at(-1)?.text ?? ""); i++) {
+  await new Promise((r) => setTimeout(r, 100));
+}
+ok(/^<success:mem \u2713 \d{2}:\d{2}>$/.test(piStatuses.at(-1)?.text ?? ""), `pi footer flips live to mem ✓ HH:MM (${piStatuses.at(-1)?.text})`);
+handlers.get("session_shutdown")!({ reason: "quit" }, { hasUI: true, ui: { theme: piTheme, setStatus: (key: string, text: string | undefined) => piStatuses.push({ key, text }) } });
+ok(piStatuses.at(-1)?.text === undefined, "pi session_shutdown clears footer status and stops watcher");
+const piCountAfterStop = piStatuses.length;
+writeFileSync(piSweep.request, `${Date.now() + 9000}:after-shutdown\n`);
+await handlers.get("agent_settled")!({ aborted: false }, {});
+await ran();
+await new Promise((r) => setTimeout(r, 350));
+ok(piStatuses.length === piCountAfterStop, "pi emits no further footer updates after session_shutdown");
+if (prevDb === undefined) delete process.env.MEMHOLE_DB; else process.env.MEMHOLE_DB = prevDb;
 
 const oc = (await import(pathToFileURL(ocFile).href)).default;
 ok(oc?.id === "memhole" && typeof oc?.server === "function" && typeof oc?.setup === "function", `the opencode add-on exports dual V1+V2 default { id, server, setup }`);
@@ -103,6 +133,113 @@ ok(v2Event.system.length === 2 && v2Event.system[1]?.type === "text" && v2Event.
 await v2Hooks.get("experimental.idle")!({ sessionID: "s1", background: [] });
 const ocV2Ran = await ran();
 ok(ocV2Ran.join() === "index", `after an opencode V2 idle event it runs memhole index (${ocV2Ran.join() || "nothing ran"})`);
+
+const ocFooterDir = join(work, "xdg", "opencode", "plugins", "memhole-footer");
+const ocFooterPkg = JSON.parse(readFileSync(join(ocFooterDir, "package.json"), "utf8"));
+const ocFooterServer = (await import(pathToFileURL(join(ocFooterDir, "server.js")).href)).default;
+ok(ocFooterPkg.type === "module" && typeof ocFooterPkg.memhole === "string" && ocFooterServer?.id === "memhole.footer" && typeof ocFooterServer?.setup === "function",
+  "opencode installs memhole-footer/package.json (type: module) and no-op V2 server.js shim with distinct id");
+
+const ocHarness = join(work, "oc-tui-harness");
+mkdirSync(join(ocHarness, "node_modules", "solid-js"), { recursive: true });
+mkdirSync(join(ocHarness, "node_modules", "@opentui", "solid"), { recursive: true });
+writeFileSync(join(ocHarness, "package.json"), JSON.stringify({ type: "module" }));
+writeFileSync(join(ocHarness, "node_modules", "solid-js", "package.json"), JSON.stringify({ name: "solid-js", type: "module", exports: "./index.js" }));
+writeFileSync(join(ocHarness, "node_modules", "solid-js", "index.js"), `
+let active = null;
+export function __runEffect(fn) { const prev = active; active = fn; try { fn(); } finally { active = prev; } }
+export function createSignal(init) {
+  let v = init;
+  const subs = new Set();
+  const read = () => { if (active) subs.add(active); return v; };
+  const write = (next) => { v = typeof next === "function" ? next(v) : next; for (const fn of [...subs]) __runEffect(fn); };
+  return [read, write];
+}
+export function Show(props) {
+  let shown = false;
+  let cached = null;
+  return () => {
+    const cond = Boolean(props.when);
+    if (!cond) { shown = false; cached = null; return null; }
+    if (!shown) { shown = true; cached = props.children(); }
+    return cached;
+  };
+}
+export function createComponent(fn, props) { return fn(props); }
+`);
+writeFileSync(join(ocHarness, "node_modules", "@opentui", "solid", "package.json"), JSON.stringify({ name: "@opentui/solid", type: "module", exports: "./index.js" }));
+writeFileSync(join(ocHarness, "node_modules", "@opentui", "solid", "index.js"), `
+import { __runEffect } from "solid-js";
+export function createElement(tag) { return { tag, props: {}, text: "" }; }
+export function setProp(el, key, value) { el.props[key] = value; }
+export function insert(el, fn) { __runEffect(() => { el.text = typeof fn === "function" ? fn() : String(fn ?? ""); }); }
+export function effect(fn) { __runEffect(fn); }
+`);
+const ocTuiCopy = join(ocHarness, "tui.js");
+writeFileSync(ocTuiCopy, readFileSync(join(ocFooterDir, "tui.js"), "utf8"));
+const ocDb = join(work, "oc-footer.db");
+const prevOcDb = process.env.MEMHOLE_DB;
+process.env.MEMHOLE_DB = ocDb;
+const ocSweep = sweepPaths(ocDb);
+const ocTuiMod = (await import(pathToFileURL(ocTuiCopy).href)).default;
+const ocSlots: Array<{ append?: string; render: () => () => any; disposed: boolean }> = [];
+const ocDataListeners: Array<(ev: any) => void> = [];
+let ocDataUnsubbed = false;
+const ocDispose = ocTuiMod.setup({
+  theme: { text: { feedback: { success: { base: "#11aa22" }, warning: { base: "#ddaa00" }, error: { base: "#ee2222" } } } },
+  ui: {
+    slot: (claim: any) => {
+      const entry = { ...claim, disposed: false };
+      ocSlots.push(entry);
+      return () => { entry.disposed = true; };
+    },
+  },
+  data: {
+    listen: (fn: (ev: any) => void) => {
+      ocDataListeners.push(fn);
+      return () => { ocDataUnsubbed = true; ocDataListeners.length = 0; };
+    },
+  },
+});
+ok(ocTuiMod.id === "memhole.footer" && ocSlots.map((s) => s.append).join() === "prompt.footer,home.footer.status",
+  `opencode V2 tui.js registers prompt.footer and home.footer.status slots (${ocSlots.map((s) => s.append).join()})`);
+const promptView = ocSlots[0].render();
+ok(promptView() === null, "opencode V2 footer hides cleanly via Show before first sweep");
+const ocTok = `${Date.now() + 5000}:oc-req`;
+writeFileSync(ocSweep.request, ocTok + "\n");
+writeFileSync(ocSweep.worker, String(process.pid));
+for (const fn of ocDataListeners) fn({ details: { type: "session.idle" } });
+const ocIndexingEl = promptView();
+ok(ocIndexingEl?.tag === "text" && ocIndexingEl.text === "mem: indexing" && ocIndexingEl.props.fg === "#ddaa00" && ocIndexingEl.props.wrapMode === "none" && ocIndexingEl.props.flexShrink === 0,
+  `opencode V2 footer renders themed indexing node (${JSON.stringify(ocIndexingEl)})`);
+writeFileSync(ocSweep.done, ocTok);
+for (let i = 0; i < 20 && !/^mem \u2713 \d{2}:\d{2}$/.test(promptView()?.text ?? ""); i++) {
+  await new Promise((r) => setTimeout(r, 100));
+}
+const ocDoneEl = promptView();
+ok(ocDoneEl === ocIndexingEl && /^mem \u2713 \d{2}:\d{2}$/.test(ocDoneEl?.text ?? "") && ocDoneEl?.props.fg === "#11aa22",
+  `opencode V2 footer updates the same text element in place to mem ✓ HH:MM with theme success color (${JSON.stringify(ocDoneEl)})`);
+ocDispose();
+ok(ocSlots.every((s) => s.disposed) && ocDataUnsubbed, "opencode V2 cleanup disposes slots, data listener, and watcher");
+const ocTextAfterDispose = ocDoneEl?.text;
+writeFileSync(ocSweep.request, `${Date.now() + 9000}:oc-after-dispose\n`);
+await new Promise((r) => setTimeout(r, 350));
+ok(ocDoneEl?.text === ocTextAfterDispose, "opencode V2 emits no further updates after dispose");
+let firstSlotCleaned = false;
+let setupThrew = false;
+try {
+  let slotCalls = 0;
+  ocTuiMod.setup({
+    ui: {
+      slot: () => {
+        if (++slotCalls === 1) return () => { firstSlotCleaned = true; };
+        throw new Error("slot registration boom");
+      },
+    },
+  });
+} catch { setupThrew = true; }
+ok(setupThrew && firstSlotCleaned, "opencode V2 rolls back earlier slot registrations if setup throws");
+if (prevOcDb === undefined) delete process.env.MEMHOLE_DB; else process.env.MEMHOLE_DB = prevOcDb;
 
 const agyDir = join(work, "gemini", "config", "plugins", "memhole");
 ok(addAddon("antigravity") === join(agyDir, "hook.mjs") && addonState("antigravity") === "on", `the agy plugin goes in agy's plugins folder (${addonPath("antigravity")})`);
@@ -356,8 +493,61 @@ if (process.platform !== "win32") {
   ok((statSync(agySettings).mode & 0o777) === 0o600, "atomic settings update preserves 0600 permissions on POSIX");
 }
 
+writeFileSync(join(ocFooterDir, "tui.js"), "// user-owned opencode footer\n");
+let ocForeignAdd = "";
+try { addAddon("opencode"); } catch (e) { ocForeignAdd = (e as Error).message; }
+ok(/did not write/.test(ocForeignAdd) && readFileSync(join(ocFooterDir, "tui.js"), "utf8") === "// user-owned opencode footer\n",
+  "addAddon refuses to overwrite a user-owned memhole-footer/tui.js");
+const ocForeignSync = syncAddons();
+ok(ocForeignSync.failed.some((r) => r.agent === "opencode" && /did not write/.test(r.error))
+  && readFileSync(join(ocFooterDir, "tui.js"), "utf8") === "// user-owned opencode footer\n",
+  "syncAddons fails opencode cleanly without touching a user-owned memhole-footer/tui.js");
+let ocForeignRm = "";
+try { removeAddon("opencode"); } catch (e) { ocForeignRm = (e as Error).message; }
+ok(/did not write/.test(ocForeignRm) && existsSync(join(ocFooterDir, "tui.js")) && existsSync(ocFile),
+  "removeAddon refuses to delete opencode when memhole-footer/tui.js is user-owned");
+rmSync(join(ocFooterDir, "tui.js"));
+addAddon("opencode");
+
+if (canSymlink) {
+  const ocServerPath = join(ocFooterDir, "server.js");
+  const ocMainBefore = readFileSync(ocFile, "utf8");
+  rmSync(ocServerPath);
+  symlinkSync(ocFile, ocServerPath, "file");
+  let aliasErr = "";
+  try { addAddon("opencode"); } catch (e) { aliasErr = (e as Error).message; }
+  const aliasSync = syncAddons();
+  ok(/aliases another managed file/.test(aliasErr)
+    && aliasSync.failed.some((r) => r.agent === "opencode" && /aliases another managed file/.test(r.error))
+    && readFileSync(ocFile, "utf8") === ocMainBefore,
+    "addAddon and syncAddons reject aliased symlink between memhole-footer/server.js and memhole.js without overwriting memhole.js");
+  rmSync(ocServerPath);
+  addAddon("opencode");
+
+  const outsideDir = join(work, "outside-oc");
+  mkdirSync(outsideDir, { recursive: true });
+  writeFileSync(join(outsideDir, "keep.txt"), "keep");
+  rmSync(ocFooterDir, { recursive: true, force: true });
+  let canDirLink = true;
+  try { symlinkSync(outsideDir, ocFooterDir, "junction"); } catch { canDirLink = false; }
+  if (canDirLink) {
+    let dirLinkErr = "";
+    try { addAddon("opencode"); } catch (e) { dirLinkErr = (e as Error).message; }
+    ok(/is a symlink/.test(dirLinkErr) && !existsSync(join(outsideDir, "tui.js")) && existsSync(join(outsideDir, "keep.txt")),
+      "addAddon refuses a symlinked memhole-footer directory without writing outside");
+    rmSync(ocFooterDir, { recursive: true, force: true });
+    addAddon("opencode");
+  }
+}
+
+rmSync(ocFile);
+ok(addonState("opencode") === "off" && existsSync(ocFooterDir), "deleting memhole.js alone leaves orphaned memhole-footer");
+ok(removeAddon("opencode") && !existsSync(ocFooterDir), "removeAddon('opencode') cleans up orphaned memhole-footer even when memhole.js is already gone");
+addAddon("opencode");
+
 rmSync(foreignFile);
 removeAddon("antigravity"); removeAddon("opencode");
+ok(!existsSync(ocFooterDir), "removeAddon('opencode') deletes memhole-footer files and empty directory");
 writeFileSync(piFile, "// user-owned extension\n");
 const syncedSkip = syncAddons();
 ok(syncedSkip.skipped.find((r) => r.agent === "pi")?.reason === "other"
@@ -367,7 +557,7 @@ ok(syncedSkip.skipped.find((r) => r.agent === "pi")?.reason === "other"
   "syncAddons skips off and foreign add-ons without touching them");
 rmSync(piFile);
 ok(addAddon("pi") === piFile && addAddon("opencode") === ocFile, "re-add restores pi and opencode before cleanup check");
-ok(removeAddon("pi") && removeAddon("opencode") && !existsSync(piFile) && !existsSync(ocFile) && removeAddon("pi") === false, "remove deletes both, and a second remove says it was not there");
+ok(removeAddon("pi") && removeAddon("opencode") && !existsSync(piFile) && !existsSync(ocFile) && !existsSync(ocFooterDir) && removeAddon("pi") === false, "remove deletes both, cleans up memhole-footer/, and a second remove says it was not there");
 
 const { HANDLE } = await import("../core/mem-handles.ts");
 ok(readFileSync(new URL("../hooks/mod.ts", import.meta.url), "utf8").includes("const HANDLE = " + String(HANDLE)), "the mod reads the same @mem handles as memhole handles");

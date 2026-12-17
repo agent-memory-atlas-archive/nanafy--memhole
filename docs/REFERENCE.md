@@ -167,17 +167,18 @@ Reading an agent's saved chats and adding features inside that agent are separat
 | Repeats tools and saved files through the CLI | Yes | Yes | Yes | Yes | Yes |
 | Repeats inbox | Pane with automatic drafting on 2.1.287+ | On-demand drafting and review in chat, reminders with trusted hooks | Side pane; new repeats are sorted by the repeats skill | Shared MCP tools | Shared MCP tools |
 | Search pane and saved-files pane | 2.1.287+ | Results in chat | Saved files in the side pane; results in chat | Results through tools | Results through tools |
-| Memory-usage indication | 2.1.287+ footer | [Optional CLI footer](#codex-footer) and trusted Stop hook | Status line tick (`mem ✓ HH:MM` / `mem: indexing`); no per-reply search count | No | No |
+| Memory-usage indication | 2.1.287+ footer | [Optional CLI footer](#codex-footer) and trusted Stop hook | Status line tick (`mem ✓ HH:MM` / `mem: indexing`); no per-reply search count | Live footer tick (`mem ✓ HH:MM` / `mem: indexing`) via `pi` `ctx.ui.setStatus` and OpenCode V2 `prompt.footer` / `home.footer.status` slots (OpenCode V1 has no session footer slot) | No |
 | Removes a turn from its original chat file | Yes | Index-only deletion | Whole chats, with their traces in agy's own files | Index-only deletion, with sync on | No reader |
 
 **What has been tested:** Claude Code has plugin/mod tests and daily use. See [Codex status](#codex-status)
 for Windows checks of the installed plugin, the repeats inbox, and trusted lifecycle hooks.
 For pi 1.4.0 and opencode 1.19.5, the October 31–November 1 runs exercised real programs on Windows
 and Linux (WSL): MCP search, saved-chat ingestion and the indexing add-ons. Those were short smoke
-chats with scripted model replies, not long working sessions. The pi `before_agent_start` reminder
-was also verified in Node against installed `@earendil-works/pi-coding-agent` 1.6.1 (`ExtensionRunner`
-+ `buildSystemPromptState`). OpenCode's dual V1 (`server()`) + V2 (`setup()`) add-on hooks are verified
-by unit tests against the OpenCode 1.19.6 and 2.6.1 plugin APIs, not against a live OpenCode binary.
+chats with scripted model replies, not long working sessions. The pi `before_agent_start` reminder and `ctx.ui.setStatus` footer indicator were also verified in Node
+against installed `@earendil-works/pi-coding-agent` 1.6.1 (`ExtensionRunner`, `buildSystemPromptState`, and
+`FooterComponent`). OpenCode's dual V1 (`server()`) + V2 (`setup()`) add-on hooks and V2 TUI footer plugin
+(`memhole-footer/`) are verified by unit tests against the OpenCode 1.19.6 and 2.6.3 plugin APIs, not against
+a live OpenCode binary.
 Their saved files also have repeatable
 [pi](../tests/pi.test.mts), [opencode](../tests/opencode.test.mts) and [add-on](../tests/addons.test.mts) tests.
 Other versions and native macOS pi/opencode runs have not been verified. Cursor and other MCP clients
@@ -490,8 +491,8 @@ memhole hooks remove pi      # deletes it again
 
 | Agent | File | Hooks wired |
 |---|---|---|
-| pi | `$PI_CODING_AGENT_DIR/extensions/memhole.js`, or `~/.pi/agent/extensions/memhole.js` | `before_agent_start` (shared memory-first reminder via `systemPromptOptions.sections`) and `agent_settled` (`memhole index`) |
-| opencode | `$XDG_CONFIG_HOME/opencode/plugins/memhole.js`, or `~/.config/opencode/plugins/memhole.js` on every system | Dual V1+V2 default export: V1 `experimental.chat.system.transform` + `session.idle`; V2 session `context` + `experimental.idle` |
+| pi | `$PI_CODING_AGENT_DIR/extensions/memhole.js`, or `~/.pi/agent/extensions/memhole.js` | `before_agent_start` (shared memory-first reminder via `systemPromptOptions.sections`), `agent_settled` (`memhole index`), and `session_start`/`session_shutdown` live footer status (`ctx.ui.setStatus`) |
+| opencode | `$XDG_CONFIG_HOME/opencode/plugins/memhole.js` + `memhole-footer/{package.json,server.js,tui.js}` | Dual V1+V2 server hooks (`experimental.chat.system.transform` + `session.idle`; V2 `context` + `experimental.idle`) plus OpenCode V2 TUI footer slots (`prompt.footer` + `home.footer.status`; ignored safely by V1) |
 | Antigravity CLI (agy) | the folder `~/.gemini/config/plugins/memhole/`, beside `antigravityHome` | `SessionStart` (`recap`), `PreInvocation` (`handles` + `compacted`), `Stop` (`memhole index`), plus always-on `rules/AGENTS.md` |
 
 Each agent loads every file in that folder when it starts, so restart it after an add, or run `/reload` in
@@ -871,7 +872,7 @@ the HTTPS certificate by itself. You need a server with Docker and its compose p
 points at it, and ports 80 and 443 open to the internet, which Caddy needs to get the certificate.
 
 ```bash
-git clone --depth 1 --branch v1.19.0 https://github.com/nanafy/memhole
+git clone --depth 1 --branch v1.20.0 https://github.com/nanafy/memhole
 cd memhole/deploy
 echo "DOMAIN=sync.example.com" > .env
 mkdir backups && sudo chown 1000:1000 backups    # the server runs as UID 1000

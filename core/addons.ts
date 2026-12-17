@@ -193,6 +193,7 @@ process.stdout.write(JSON.stringify(out));
 export const AGY_PANE_TEXT = "When the person asks what they keep repeating, or for their saved skills and rules, offer [memhole repeats](sidecar://memhole/pane/), which lists the drafts with Save and No, and what is in use.";
 
 const MARK_MD = "<!-- Written by memhole hooks add antigravity; memhole hooks remove antigravity deletes it. -->";
+const OPENCODE_PKG_MARK = "Written by memhole hooks add opencode; memhole hooks remove opencode deletes it.";
 
 const SKILLS = new URL("../skills/", import.meta.url);
 
@@ -202,44 +203,17 @@ export const ADDONS: Record<"pi" | "opencode" | "antigravity", Addon> = {
   pi: {
     dir: () => join(getConfig().piHome, "extensions"),
     main: "memhole.js",
-    files: { "memhole.js": `${MARK} pi; memhole hooks remove pi deletes it.
-// Injects memhole's shared memory-first reminder without breaking prompt caching (systemPromptOptions.sections),
-// and indexes + syncs on agent_settled once pi has stopped for good after retries and follow-ups.
-import { spawn, spawnSync } from "node:child_process";
-
-${RUN}
-
-const USE_FIRST = ${JSON.stringify(useFirstText({ whenAvailable: true }))};
-
-export default function (pi) {
-  pi.on("before_agent_start", (event) => {
-    const opts = event?.systemPromptOptions;
-    if (opts && typeof opts === "object") {
-      if (typeof opts.forceSystemPrompt === "string") {
-        if (!opts.forceSystemPrompt.includes(USE_FIRST)) {
-          opts.forceSystemPrompt = opts.forceSystemPrompt
-            ? opts.forceSystemPrompt + "\\n\\n" + USE_FIRST
-            : USE_FIRST;
-        }
-        return;
-      }
-      if (opts.sections && typeof opts.sections === "object") {
-        opts.sections.memhole = USE_FIRST;
-        return;
-      }
-    }
-    const base = typeof event?.systemPrompt === "string" ? event.systemPrompt : "";
-    if (base.includes(USE_FIRST)) return;
-    return { systemPrompt: base ? base + "\\n\\n" + USE_FIRST : USE_FIRST };
-  });
-  pi.on("agent_settled", () => index());
-}
-` },
+    files: {
+      get "memhole.js"() {
+        return `${MARK} pi; memhole hooks remove pi deletes it.\n` + readFileSync(new URL("../dist/pi-addon.mjs", import.meta.url), "utf8");
+      },
+    },
   },
   opencode: {
     dir: () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode", "plugins"),
     main: "memhole.js",
-    files: { "memhole.js": `${MARK} opencode; memhole hooks remove opencode deletes it.
+    files: {
+      "memhole.js": `${MARK} opencode; memhole hooks remove opencode deletes it.
 // Dual V1 (server()) + V2 (setup(ctx)) default export: injects memhole's shared memory-first reminder
 // and indexes + syncs when the session goes idle.
 import { spawn, spawnSync } from "node:child_process";
@@ -272,7 +246,13 @@ export default {
     });
   },
 };
-` },
+`,
+      "memhole-footer/package.json": JSON.stringify({ type: "module", memhole: OPENCODE_PKG_MARK }, null, 2) + "\n",
+      "memhole-footer/server.js": `${MARK} opencode; memhole hooks remove opencode deletes it.\nexport default { id: "memhole.footer", setup() {} };\n`,
+      get "memhole-footer/tui.js"() {
+        return `${MARK} opencode; memhole hooks remove opencode deletes it.\n` + readFileSync(new URL("../dist/opencode-footer.mjs", import.meta.url), "utf8");
+      },
+    },
   },
   antigravity: {
     dir: () => join(dirname(getConfig().antigravityHome), "config", "plugins", "memhole"),
@@ -469,9 +449,69 @@ function unwireAgyStatusLine(): AgyStatusLineResult {
   try { writeSettingsAtomic(settingsPath, settings); return "removed"; } catch { return "unwritable"; }
 }
 
+function isOwnedFile(rel: string, content: string): boolean {
+  if (rel.endsWith(".md")) return content.startsWith(MARK_MD);
+  if (rel.endsWith("package.json")) {
+    try {
+      const parsed = JSON.parse(content) as { memhole?: unknown };
+      return parsed?.memhole === OPENCODE_PKG_MARK;
+    } catch {
+      return false;
+    }
+  }
+  return content.startsWith(MARK);
+}
+
+function assertOwnedBeforeChange(agent: AddonAgent, dir: string, rels: string[], action: "write" | "remove"): void {
+  if (agent === "antigravity") return;
+  const checkedDirs = new Set<string>();
+  for (const rel of rels) {
+    for (let sub = dirname(rel); sub !== "."; sub = dirname(sub)) {
+      if (checkedDirs.has(sub)) continue;
+      checkedDirs.add(sub);
+      const subPath = join(dir, sub);
+      let subLst;
+      try {
+        subLst = lstatSync(subPath);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException)?.code === "ENOENT") continue;
+        throw e;
+      }
+      if (subLst.isSymbolicLink()) throw new Error(`${subPath} is a symlink; remove it first`);
+      if (!subLst.isDirectory()) throw new Error(`${subPath} is not a directory`);
+    }
+  }
+  const seen = new Set<string>();
+  for (const rel of rels) {
+    const target = join(dir, rel);
+    const dest = resolveTargetPath(target);
+    const key = normPath(dest);
+    if (seen.has(key)) throw new Error(`${target} aliases another managed file; fix or remove the symlink first`);
+    seen.add(key);
+    let lst;
+    try {
+      lst = lstatSync(target);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code === "ENOENT") continue;
+      throw e;
+    }
+    if (lst.isDirectory()) throw new Error(`${target} is a directory`);
+    const st = statSync(dest);
+    if (st.isDirectory()) throw new Error(`${dest} is a directory`);
+    if (!isOwnedFile(rel, readFileSync(dest, "utf8"))) {
+      throw new Error(
+        action === "remove"
+          ? `${target} is a file memhole did not write, so it stays`
+          : `${target} is a file memhole did not write; move it, then run memhole hooks add ${agent} again`,
+      );
+    }
+  }
+}
+
 function reconcileAddon(agent: AddonAgent, mode: "add" | "sync"): { file: string; changed: boolean; statusLine?: AgyStatusLineResult } {
   const dir = ADDONS[agent].dir();
   const desired = desiredFiles(agent);
+  assertOwnedBeforeChange(agent, dir, desired.map(([rel]) => rel), "write");
   const hadStatusLineFile = agent === "antigravity" && existsSync(join(dir, "statusline.mjs"));
   const deferStatusLine = agent === "antigravity" && mode === "sync" && !hadStatusLineFile;
   let statusLineEntry: [string, string] | undefined;
@@ -550,8 +590,20 @@ export function removeAddon(agent: AddonAgent): boolean {
       lastAgyStatus = unwireAgyStatusLine();
       return lastAgyStatus === "removed";
     }
-    return false;
+    const dir = ADDONS[agent].dir();
+    const names = Object.keys(ADDONS[agent].files);
+    const hasOrphan = names.some((name) => {
+      try { lstatSync(join(dir, name)); return true; } catch { return false; }
+    });
+    if (!hasOrphan) return false;
+    assertOwnedBeforeChange(agent, dir, names, "remove");
+    for (const name of names) rmSync(join(dir, name), { force: true });
+    for (const name of names) {
+      for (let sub = dirname(name); sub !== "."; sub = dirname(sub)) { try { rmdirSync(join(dir, sub)); } catch { break; } }
+    }
+    return true;
   }
+  assertOwnedBeforeChange(agent, ADDONS[agent].dir(), Object.keys(ADDONS[agent].files), "remove");
   for (const name of Object.keys(ADDONS[agent].files)) rmSync(join(ADDONS[agent].dir(), name), { force: true });
   for (const name of Object.keys(ADDONS[agent].files)) {
     for (let dir = dirname(name); dir !== "."; dir = dirname(dir)) { try { rmdirSync(join(ADDONS[agent].dir(), dir)); } catch { break; } }

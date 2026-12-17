@@ -70,6 +70,17 @@ const { USE_FIRST_LINES, TOOL_SEARCH_LINE, useFirstText } = await import("../cor
 const normLf = (s) => s.replaceAll("\r\n", "\n");
 ok(normLf(readFileSync(join(root, "claude", "plugin", "hooks", "use-first.ts"), "utf8")) === normLf(readFileSync(join(root, "core", "use-first.mjs"), "utf8")),
   "claude/plugin/hooks/use-first.ts matches core/use-first.mjs");
+ok(normLf(readFileSync(join(root, "claude", "plugin", "hooks", "footer.ts"), "utf8")) === normLf(readFileSync(join(root, "core", "mem-status.mjs"), "utf8")),
+  "claude/plugin/hooks/footer.ts matches core/mem-status.mjs");
+const codexFooterBuilt = readFileSync(join(root, "codex", "plugin", "footer.mjs"), "utf8");
+const agyStatusBuilt = readFileSync(join(root, "dist", "agy-statusline.mjs"), "utf8");
+const piAddonBuilt = readFileSync(join(root, "dist", "pi-addon.mjs"), "utf8");
+const ocFooterBuilt = readFileSync(join(root, "dist", "opencode-footer.mjs"), "utf8");
+ok(codexFooterBuilt.includes("index failed") && agyStatusBuilt.includes("index failed")
+  && piAddonBuilt.includes("index failed") && ocFooterBuilt.includes("index failed"),
+  "Codex, Antigravity, pi and OpenCode bundles all carry core/mem-status.mjs");
+ok(USE_FIRST_LINES.every((line) => piAddonBuilt.includes(line)),
+  "dist/pi-addon.mjs carries every line of core/use-first.mjs");
 const codexHookBuilt = readFileSync(join(root, "codex", "plugin", "hooks", "codex-hook.mjs"), "utf8");
 ok(USE_FIRST_LINES.every((line) => codexHookBuilt.includes(line)), "codex/plugin/hooks/codex-hook.mjs carries every line of core/use-first.mjs");
 const useFirstJoined = USE_FIRST_LINES.join("\n");

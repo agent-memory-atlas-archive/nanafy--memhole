@@ -1,5 +1,5 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
-import { memoryLabel } from './footer'
+import { formatClock, memoryLabel } from './footer'
 import { registerPane } from './pane'
 import { checkRepeats, notePrompt } from './repeats-live'
 import { useFirstText } from './use-first'
@@ -72,7 +72,7 @@ function refresh($: EngineInterface): Promise<unknown> {
           setLabel($, memoryLabel('installing'))
           return void $.clock.after(RETRY_MS, () => void refresh($))
         }
-        const at = new Date(await $.clock.now()).toTimeString().slice(0, 5)
+        const at = formatClock(await $.clock.now())
         setLabel($, ran.exitCode === 0 ? memoryLabel('done', at) : memoryLabel('failed'))
         if (ran.exitCode === 0) void checkRepeats($)
         if (ran.exitCode === 0) {
